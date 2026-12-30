@@ -4,9 +4,10 @@ This file wires everything together by hand (dependency injection):
 repositories -> services -> routes.
 """
 import logging
+import sys
 
 from app.config import load_settings
-from app.db import check_db, create_pool
+from app.db import DatabaseConnectionError, check_db, create_pool
 from app.repositories.pg_category_repository import PgCategoryRepository
 from app.repositories.pg_product_repository import PgProductRepository
 from app.repositories.pg_report_repository import PgReportRepository
@@ -49,10 +50,20 @@ def create_app(settings):
 
 def main():
     load_env_file(".env")
-    settings = load_settings()
+    try:
+        settings = load_settings()
+    except ValueError as error:
+        print("Configuration error: %s" % error)
+        sys.exit(1)
     setup_logging(settings.log_level)
-    logging.getLogger("app.main").info("Starting on %s:%d", settings.host, settings.port)
-    app, cleanup = create_app(settings)
+    logger = logging.getLogger("app.main")
+    logger.info("Starting on %s:%d", settings.host, settings.port)
+    try:
+        app, cleanup = create_app(settings)
+    except DatabaseConnectionError as error:
+        # A clear message and exit code 1 instead of a long traceback.
+        logger.error("%s", error)
+        sys.exit(1)
     try:
         app.run(settings.host, settings.port)
     finally:

@@ -14,6 +14,7 @@ if ROOT not in sys.path:
 
 import psycopg  # noqa: E402
 
+from app.db import DatabaseConnectionError, check_connection  # noqa: E402
 from core.config import get_env, load_env_file  # noqa: E402
 
 
@@ -39,6 +40,11 @@ def main():
     database_url = get_env("DATABASE_URL")
     if not database_url:
         print("DATABASE_URL is not set. Put it in .env or the environment.")
+        sys.exit(1)
+    try:
+        check_connection(database_url)
+    except DatabaseConnectionError as error:
+        print(error)
         sys.exit(1)
     init_database(database_url, args.seed)
     print("Database ready" + (" (with sample data)." if args.seed else "."))

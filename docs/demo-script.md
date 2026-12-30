@@ -35,7 +35,7 @@ If you run late, shorten Stage 2 and Stage 5 (talk, don't type). Do not cut the 
    ```bash
    python --version                         # 3.12+
    pip install -r requirements.txt
-   python -m unittest discover -s tests     # expect: Ran 75 tests ... OK (needs PostgreSQL)
+   python -m unittest discover -s tests     # expect: Ran 79 tests ... OK (needs PostgreSQL)
    ```
 4. Check `.env` has a working `DATABASE_URL`. The tests wipe the database they use, so set `TEST_DATABASE_URL` to a different, throwaway database. Then reset the demo database to the seed data (it has categories 1-4 and products 1-10):
    ```bash
@@ -407,7 +407,7 @@ curl -s "$B/products?page=abc"
 python -m unittest discover -s tests
 ```
 ```
-Ran 75 tests in 26.6s
+Ran 79 tests in 36.7s
 
 OK
 ```

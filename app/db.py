@@ -14,11 +14,36 @@ That is why "bulk create" is all-or-nothing: all inserts live in one `with` bloc
 """
 import time
 
+import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 
+class DatabaseConnectionError(Exception):
+    """DATABASE_URL is wrong or the server is not reachable."""
+
+
+def check_connection(database_url):
+    """Open one connection and close it, so a bad DATABASE_URL fails fast with the real reason.
+
+    Without this, the pool keeps retrying in the background and only says
+    "pool initialization incomplete" after its timeout, hiding why it failed.
+    """
+    try:
+        psycopg.connect(database_url, connect_timeout=5).close()
+    except psycopg.Error as error:
+        # First line only: psycopg repeats the same reason for every address it tried.
+        # The URL itself is not put in the message because it contains the password.
+        reason = str(error).strip().splitlines()[0]
+        raise DatabaseConnectionError(
+            "Cannot connect to PostgreSQL: %s\n"
+            "Check DATABASE_URL in .env, format: postgresql://USER:PASSWORD@HOST:PORT/DBNAME"
+            % reason
+        ) from None
+
+
 def create_pool(settings):
+    check_connection(settings.database_url)
     pool = ConnectionPool(
         settings.database_url,
         min_size=settings.pool_min,

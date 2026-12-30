@@ -77,6 +77,7 @@ scripts/
   init_db.py                 creates tables, optional --seed
 tests/                       unittest suites (see "Running the tests")
 docs/                        7 stage documents + demo script
+postman/                     Postman collection (import and run)
 .env.example                 sample configuration
 requirements.txt             psycopg[binary], psycopg-pool
 ```
@@ -86,12 +87,10 @@ requirements.txt             psycopg[binary], psycopg-pool
 You need Python 3.12 or newer.
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install --user -r requirements.txt
 ```
 
-On macOS or Linux, activate with `source .venv/bin/activate`.
+No virtual environment is needed. Everything except the PostgreSQL driver (`psycopg` and `psycopg-pool`) comes from the Python standard library. `--user` installs the two packages for your user account only, so no admin rights are needed. A virtual environment is still fine if you prefer to keep packages per project.
 
 You also need a running PostgreSQL server (see "Database setup" below). The app does not start without one.
 
@@ -105,15 +104,15 @@ copy .env.example .env
 
 `.env` is read by `core.config.load_env_file`. Real environment variables take priority over `.env`.
 
-| Variable | Default | Description |
-|---|---|---|
-| `HOST` | `127.0.0.1` | Address to listen on. |
-| `PORT` | `8000` | Port to listen on (integer). |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Unknown names fall back to `INFO`. |
-| `DATABASE_URL` | empty | **Required.** Startup fails with `DATABASE_URL is required` if it is empty. Example: `postgresql://USER:PASSWORD@localhost:5432/rest_api`. Also used by `scripts/init_db.py` and the PostgreSQL tests. |
-| `POOL_MIN` | `1` | Minimum connections in the pool. |
-| `POOL_MAX` | `10` | Maximum connections in the pool. |
-| `TEST_DATABASE_URL` | not set | Optional separate database for the PostgreSQL tests. Falls back to `DATABASE_URL`. |
+| Variable              | Default       | Description                                                                                                                                                                                                        |
+| --------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HOST`              | `127.0.0.1` | Address to listen on.                                                                                                                                                                                              |
+| `PORT`              | `8000`      | Port to listen on (integer).                                                                                                                                                                                       |
+| `LOG_LEVEL`         | `INFO`      | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Unknown names fall back to `INFO`.                                                                                                                                  |
+| `DATABASE_URL`      | empty         | **Required.** Startup fails with `DATABASE_URL is required` if it is empty. Example: `postgresql://USER:PASSWORD@localhost:5432/rest_api`. Also used by `scripts/init_db.py` and the PostgreSQL tests. |
+| `POOL_MIN`          | `1`         | Minimum connections in the pool.                                                                                                                                                                                   |
+| `POOL_MAX`          | `10`        | Maximum connections in the pool.                                                                                                                                                                                   |
+| `TEST_DATABASE_URL` | not set       | Optional separate database for the PostgreSQL tests. Falls back to `DATABASE_URL`.                                                                                                                               |
 
 ## Database setup
 
@@ -128,13 +127,11 @@ copy .env.example .env
    ```powershell
    & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -c "CREATE DATABASE rest_api;"
    ```
-
 2. Put the connection string in `.env`:
 
    ```text
    DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/rest_api
    ```
-
 3. Create the tables and load sample data:
 
    ```powershell
@@ -171,7 +168,7 @@ python -m unittest tests.test_router -v
 python -m unittest tests.test_api.ApiTests -v
 ```
 
-There are 75 tests. Four files need no database:
+There are 79 tests. Four files need no database:
 
 - `test_router.py`, `test_request_response.py`, `test_validators.py`, `test_health_config.py`: unit tests (routing, request/response objects, validators, health 503 with a failing check, missing `DATABASE_URL`).
 
@@ -186,30 +183,40 @@ Both DB files share the base class `PostgresTestCase` in `tests/helpers.py`.
 
 **Warning:** the PostgreSQL tests run `db/schema.sql` before every test, which **drops and recreates** `products` and `categories`. Point `TEST_DATABASE_URL` at a throwaway database. If it is not set, the tests use `DATABASE_URL` and will wipe that database.
 
+### Postman collection
+
+Import `postman/python-core-api.postman_collection.json` in Postman (File > Import). Start the server, set the `baseUrl` collection variable if you don't use `http://127.0.0.1:8000`, then run the whole collection with the Collection Runner. It creates its own category and products, checks every endpoint (CRUD, filters, bulk, errors, reports), and deletes what it created, so you can run it again.
+
+Command line, with Node.js installed:
+
+```bash
+npx newman run postman/python-core-api.postman_collection.json --env-var baseUrl=http://127.0.0.1:8000
+```
+
 ## API reference
 
 Base URL: `http://127.0.0.1:8000`. Request and response bodies are JSON.
 
 ### Endpoints
 
-| Method | Path | Query params | Description | Status codes |
-|---|---|---|---|---|
-| GET | `/health` | none | Service status and database latency. | 200, 503 (database down) |
-| GET | `/categories` | `page`, `per_page` | Paginated list of categories, ordered by id. | 200, 422 |
-| POST | `/categories` | none | Create a category. Body: `name` (required), `description`. | 201, 400, 409 (name exists), 422 |
-| GET | `/categories/{id}` | none | One category. | 200, 404, 422 (bad id) |
-| PUT | `/categories/{id}` | none | Replace a category (same rules as create). | 200, 400, 404, 409, 422 |
-| DELETE | `/categories/{id}` | none | Delete a category. Fails if it still has products. | 200 `{"deleted": true, "id": N}`, 404, 409, 422 |
-| GET | `/products` | `category_id`, `min_price`, `max_price`, `in_stock` (`true`/`false`/`1`/`0`), `search`, `sort` (`name`, `price`, `created_at`), `order` (`asc`, `desc`), `page`, `per_page` | Filtered, sorted, paginated products. Defaults: `sort=created_at`, `order=asc`, `page=1`, `per_page=10` (max 100). | 200, 422 |
-| POST | `/products` | none | Create a product. Body: `name`, `price` (required), `description`, `stock` (default 0), `category_id`. | 201, 400, 422 |
-| POST | `/products/bulk` | none | Create 1 to 100 products from a JSON array, all or nothing. | 201 `{"data": [...], "count": N}`, 400, 422 |
-| GET | `/products/{id}` | none | One product. | 200, 404, 422 |
-| PUT | `/products/{id}` | none | Replace a product. Omitted optional fields go back to defaults. | 200, 400, 404, 422 |
-| PATCH | `/products/{id}` | none | Update only the fields sent (at least one). | 200, 400, 404, 422 |
-| DELETE | `/products/{id}` | none | Delete a product. | 200 `{"deleted": true, "id": N}`, 404, 422 |
-| GET | `/reports/inventory-by-category` | none | Per category: product count, total stock, inventory value, average price. | 200 |
-| GET | `/reports/low-stock` | `threshold` (default 10, 0 to 1000000) | Products with `stock <= threshold`, lowest first. | 200, 422 |
-| GET | `/reports/price-summary` | none | Count, min, max and average price. | 200 |
+| Method | Path                               | Query params                                                                                                                                                                                                    | Description                                                                                                                | Status codes                                      |
+| ------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| GET    | `/health`                        | none                                                                                                                                                                                                            | Service status and database latency.                                                                                       | 200, 503 (database down)                          |
+| GET    | `/categories`                    | `page`, `per_page`                                                                                                                                                                                          | Paginated list of categories, ordered by id.                                                                               | 200, 422                                          |
+| POST   | `/categories`                    | none                                                                                                                                                                                                            | Create a category. Body: `name` (required), `description`.                                                             | 201, 400, 409 (name exists), 422                  |
+| GET    | `/categories/{id}`               | none                                                                                                                                                                                                            | One category.                                                                                                              | 200, 404, 422 (bad id)                            |
+| PUT    | `/categories/{id}`               | none                                                                                                                                                                                                            | Replace a category (same rules as create).                                                                                 | 200, 400, 404, 409, 422                           |
+| DELETE | `/categories/{id}`               | none                                                                                                                                                                                                            | Delete a category. Fails if it still has products.                                                                         | 200 `{"deleted": true, "id": N}`, 404, 409, 422 |
+| GET    | `/products`                      | `category_id`, `min_price`, `max_price`, `in_stock` (`true`/`false`/`1`/`0`), `search`, `sort` (`name`, `price`, `created_at`), `order` (`asc`, `desc`), `page`, `per_page` | Filtered, sorted, paginated products. Defaults: `sort=created_at`, `order=asc`, `page=1`, `per_page=10` (max 100). | 200, 422                                          |
+| POST   | `/products`                      | none                                                                                                                                                                                                            | Create a product. Body: `name`, `price` (required), `description`, `stock` (default 0), `category_id`.           | 201, 400, 422                                     |
+| POST   | `/products/bulk`                 | none                                                                                                                                                                                                            | Create 1 to 100 products from a JSON array, all or nothing.                                                                | 201 `{"data": [...], "count": N}`, 400, 422     |
+| GET    | `/products/{id}`                 | none                                                                                                                                                                                                            | One product.                                                                                                               | 200, 404, 422                                     |
+| PUT    | `/products/{id}`                 | none                                                                                                                                                                                                            | Replace a product. Omitted optional fields go back to defaults.                                                            | 200, 400, 404, 422                                |
+| PATCH  | `/products/{id}`                 | none                                                                                                                                                                                                            | Update only the fields sent (at least one).                                                                                | 200, 400, 404, 422                                |
+| DELETE | `/products/{id}`                 | none                                                                                                                                                                                                            | Delete a product.                                                                                                          | 200 `{"deleted": true, "id": N}`, 404, 422      |
+| GET    | `/reports/inventory-by-category` | none                                                                                                                                                                                                            | Per category: product count, total stock, inventory value, average price.                                                  | 200                                               |
+| GET    | `/reports/low-stock`             | `threshold` (default 10, 0 to 1000000)                                                                                                                                                                        | Products with `stock <= threshold`, lowest first.                                                                        | 200, 422                                          |
+| GET    | `/reports/price-summary`         | none                                                                                                                                                                                                            | Count, min, max and average price.                                                                                         | 200                                               |
 
 Other behavior from the framework:
 
@@ -243,16 +250,16 @@ Every error has this shape. `details` is `null` when there is nothing to add.
            "details": {"name": "is required", "price": "must be >= 0"}}}
 ```
 
-| Status | `code` | When |
-|---|---|---|
-| 400 | `bad_request` | Empty or invalid JSON body, invalid `Content-Length` |
-| 404 | `not_found` | Unknown path, or the record does not exist |
-| 405 | `method_not_allowed` | Path exists, method does not. Includes `Allow` header |
-| 409 | `conflict` | Duplicate category name, category still has products |
-| 413 | `payload_too_large` | Body over 1 MB |
-| 422 | `validation_error` | Invalid field, id, query parameter, or unknown category |
-| 500 | `internal_error` | Unexpected bug (details only in the server log) |
-| 503 | none (health body) | `GET /health` when the database check fails: `{"status": "error", "database": {"ok": false}}` |
+| Status | `code`               | When                                                                                              |
+| ------ | ---------------------- | ------------------------------------------------------------------------------------------------- |
+| 400    | `bad_request`        | Empty or invalid JSON body, invalid `Content-Length`                                            |
+| 404    | `not_found`          | Unknown path, or the record does not exist                                                        |
+| 405    | `method_not_allowed` | Path exists, method does not. Includes `Allow` header                                           |
+| 409    | `conflict`           | Duplicate category name, category still has products                                              |
+| 413    | `payload_too_large`  | Body over 1 MB                                                                                    |
+| 422    | `validation_error`   | Invalid field, id, query parameter, or unknown category                                           |
+| 500    | `internal_error`     | Unexpected bug (details only in the server log)                                                   |
+| 503    | none (health body)     | `GET /health` when the database check fails: `{"status": "error", "database": {"ok": false}}` |
 
 ### Pagination response shape
 
@@ -275,15 +282,15 @@ curl.exe -s -i -X DELETE http://127.0.0.1:8000/products
 
 ## Learning path (stage documents)
 
-| Stage | Topic | Document |
-|---|---|---|
-| 1 | Router and App | [docs/stage-01-router.md](docs/stage-01-router.md) |
-| 2 | Request, Response, HTTP server | [docs/stage-02-request-response.md](docs/stage-02-request-response.md) |
-| 3 | Error handling | [docs/stage-03-error-handling.md](docs/stage-03-error-handling.md) |
-| 4 | Models and validation | [docs/stage-04-models-validation.md](docs/stage-04-models-validation.md) |
-| 5 | Services and dependency injection | [docs/stage-05-services.md](docs/stage-05-services.md) |
-| 6 | PostgreSQL | [docs/stage-06-postgresql.md](docs/stage-06-postgresql.md) |
-| 7 | Reports, pagination, logging, health, config | [docs/stage-07-advanced-features.md](docs/stage-07-advanced-features.md) |
+| Stage | Topic                                        | Document                                                                |
+| ----- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| 1     | Router and App                               | [docs/stage-01-router.md](docs/stage-01-router.md)                       |
+| 2     | Request, Response, HTTP server               | [docs/stage-02-request-response.md](docs/stage-02-request-response.md)   |
+| 3     | Error handling                               | [docs/stage-03-error-handling.md](docs/stage-03-error-handling.md)       |
+| 4     | Models and validation                        | [docs/stage-04-models-validation.md](docs/stage-04-models-validation.md) |
+| 5     | Services and dependency injection            | [docs/stage-05-services.md](docs/stage-05-services.md)                   |
+| 6     | PostgreSQL                                   | [docs/stage-06-postgresql.md](docs/stage-06-postgresql.md)               |
+| 7     | Reports, pagination, logging, health, config | [docs/stage-07-advanced-features.md](docs/stage-07-advanced-features.md) |
 
 Presenting this project? Use the 60-minute [demo script](docs/demo-script.md) (helpers: `scripts/demo_framework.py`, `scripts/demo_rollback.py`).
 

@@ -1,10 +1,11 @@
-"""Unit tests that need no database: health 503 and settings."""
+"""Unit tests that need no database: health 503, settings and bad DATABASE_URL handling."""
 import json
 import os
 import unittest
 from unittest import mock
 
 from app.config import load_settings
+from app.db import DatabaseConnectionError, check_connection
 from app.routes.health_routes import register_health_routes
 from core import App, Request
 
@@ -47,6 +48,32 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings.database_url, values["DATABASE_URL"])
         self.assertEqual(settings.port, 9123)
         self.assertEqual(settings.pool_max, 7)
+
+
+class BadDatabaseUrlTests(unittest.TestCase):
+    """check_connection() turns every bad DATABASE_URL into one clear error."""
+
+    def assert_clear_error(self, database_url):
+        with self.assertRaises(DatabaseConnectionError) as context:
+            check_connection(database_url)
+        message = str(context.exception)
+        self.assertIn("Cannot connect to PostgreSQL", message)
+        self.assertIn("Check DATABASE_URL", message)
+        return message
+
+    def test_malformed_url(self):
+        self.assert_clear_error("not a url")
+
+    def test_unknown_scheme(self):
+        self.assert_clear_error("mysql://user:pass@localhost/db")
+
+    def test_nothing_listening_on_port(self):
+        # Port 1 on localhost refuses at once, so this test stays fast.
+        self.assert_clear_error("postgresql://user:pass@localhost:1/db")
+
+    def test_password_is_not_in_the_message(self):
+        message = self.assert_clear_error("postgresql://user:SecretPass123@localhost:1/db")
+        self.assertNotIn("SecretPass123", message)
 
 
 if __name__ == "__main__":

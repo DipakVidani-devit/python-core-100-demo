@@ -19,7 +19,7 @@ PostgreSQL is required: the app will not start without `DATABASE_URL`. Packages:
 
 | File | Role |
 |---|---|
-| `app/db.py` | `create_pool(settings)`, `check_db(pool)` |
+| `app/db.py` | `check_connection(url)`, `DatabaseConnectionError`, `create_pool(settings)`, `check_db(pool)` |
 | `app/repositories/pg_category_repository.py` | `PgCategoryRepository` |
 | `app/repositories/pg_product_repository.py` | `PgProductRepository`, `_build_where`, `_escape_like` |
 | `app/repositories/pg_report_repository.py` | `PgReportRepository` (stage 7) |
@@ -79,6 +79,7 @@ def init_database(database_url, seed=False):
 
 ```python
 def create_pool(settings):
+    check_connection(settings.database_url)
     pool = ConnectionPool(
         settings.database_url,
         min_size=settings.pool_min,
@@ -97,6 +98,15 @@ def create_pool(settings):
 - `min_size` / `max_size` come from `POOL_MIN` / `POOL_MAX`.
 - `dict_row` makes every row a dict like `{"id": 1, "name": "Pen"}`. That is what `Product.from_dict` expects.
 - If the database cannot be reached within 10 seconds, startup fails with an error instead of starting a server that cannot work.
+- `check_connection()` runs first. It opens one plain `psycopg.connect(..., connect_timeout=5)` and closes it. A bad `DATABASE_URL` (typo, wrong password, wrong port, missing database) then fails within seconds with the real reason. Without it, the pool retries in the background and only reports `pool initialization incomplete after 10 sec`.
+- The error becomes `DatabaseConnectionError`. `main()` in `app/main.py` and `scripts/init_db.py` catch it, print one clear message and exit with code 1 instead of a traceback:
+
+```
+ERROR app.main: Cannot connect to PostgreSQL: connection failed: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "postgres"
+Check DATABASE_URL in .env, format: postgresql://USER:PASSWORD@HOST:PORT/DBNAME
+```
+
+- The message never contains the URL itself, because the URL holds the password. `tests/test_health_config.py` (`BadDatabaseUrlTests`) checks malformed URLs, unknown schemes, a closed port, and that the password is not leaked. These tests need no database.
 
 ### Step 4: transactions with `with pool.connection()`
 
