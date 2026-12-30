@@ -5,7 +5,7 @@ from core.errors import Conflict, NotFound
 class CategoryService:
     def __init__(self, category_repo, product_repo):
         # Repositories are passed in (dependency injection), so this class does not
-        # know if data is in a JSON file or in PostgreSQL.
+        # know how data is stored and tests can pass in a fake repository.
         self.category_repo = category_repo
         self.product_repo = product_repo
 
@@ -33,6 +33,6 @@ class CategoryService:
         if product_count > 0:
             raise Conflict("Category still has products",
                            {"id": category_id, "product_count": product_count})
-        # shortcut: in JSON mode the check above and the delete are not one atomic step
-        # (two files). PostgreSQL enforces it with ON DELETE RESTRICT.
+        # The count above gives a friendly 409. ON DELETE RESTRICT is the backstop
+        # if a product is added between the count and the delete.
         self.category_repo.delete(category_id)

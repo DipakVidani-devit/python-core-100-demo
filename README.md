@@ -1,6 +1,6 @@
 # Plain-Python REST Framework + Products API
 
-A small REST framework built from the Python standard library (`http.server`), and a products + categories API built on top of it. The goal is to learn **how a backend framework works inside**: routing, request and response objects, error handling, validation, service layers, and storage in JSON files or PostgreSQL.
+A small REST framework built from the Python standard library (`http.server`), and a products + categories API built on top of it. The goal is to learn **how a backend framework works inside**: routing, request and response objects, error handling, validation, service layers, and storage in PostgreSQL.
 
 If you know Express.js, every stage has a comparison section.
 
@@ -30,10 +30,10 @@ The project has two parts:
  app/services/*   business rules                        (404 / 409 / 422)
         |
         v
- app/repositories/*   JSON files  OR  PostgreSQL        (chosen once in app/main.py)
+ app/repositories/*   SQL queries (psycopg)          (built once in app/main.py)
         |
         v
- data/*.json  or  PostgreSQL (psycopg + connection pool)
+ PostgreSQL (connection pool)
 ```
 
 ### Request lifecycle
@@ -67,7 +67,7 @@ app/
   db.py                      create_pool, check_db
   models/                    Product, Category dataclasses
   validators/                product_validator, category_validator
-  repositories/              json_* , pg_* , json_file.py, pg_report_repository
+  repositories/              pg_product_repository, pg_category_repository, pg_report_repository
   services/                  ProductService, CategoryService, ReportService
   routes/                    product, category, report, health routes
 db/
@@ -76,7 +76,7 @@ db/
 scripts/
   init_db.py                 creates tables, optional --seed
 tests/                       unittest suites (see "Running the tests")
-docs/                        8 stage documents
+docs/                        7 stage documents + demo script
 .env.example                 sample configuration
 requirements.txt             psycopg[binary], psycopg-pool
 ```
@@ -93,7 +93,7 @@ pip install -r requirements.txt
 
 On macOS or Linux, activate with `source .venv/bin/activate`.
 
-JSON mode needs no database. The `psycopg` packages are still imported at startup, so install the requirements anyway.
+You also need a running PostgreSQL server (see "Database setup" below). The app does not start without one.
 
 Copy the sample configuration:
 
@@ -110,14 +110,12 @@ copy .env.example .env
 | `HOST` | `127.0.0.1` | Address to listen on. |
 | `PORT` | `8000` | Port to listen on (integer). |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Unknown names fall back to `INFO`. |
-| `STORAGE` | `json` | `json` or `postgres`. Anything else stops startup with an error. |
-| `JSON_DATA_DIR` | `data` | Folder for `categories.json` and `products.json` (JSON mode). |
-| `DATABASE_URL` | empty | Required when `STORAGE=postgres`. Example: `postgresql://USER:PASSWORD@localhost:5432/rest_api`. Also used by `scripts/init_db.py` and the PostgreSQL tests. |
+| `DATABASE_URL` | empty | **Required.** Startup fails with `DATABASE_URL is required` if it is empty. Example: `postgresql://USER:PASSWORD@localhost:5432/rest_api`. Also used by `scripts/init_db.py` and the PostgreSQL tests. |
 | `POOL_MIN` | `1` | Minimum connections in the pool. |
 | `POOL_MAX` | `10` | Maximum connections in the pool. |
 | `TEST_DATABASE_URL` | not set | Optional separate database for the PostgreSQL tests. Falls back to `DATABASE_URL`. |
 
-## Database setup (PostgreSQL mode only)
+## Database setup
 
 1. Install PostgreSQL and create an empty database. In pgAdmin, right-click Databases, then Create. Or with psql:
 
@@ -134,7 +132,6 @@ copy .env.example .env
 2. Put the connection string in `.env`:
 
    ```text
-   STORAGE=postgres
    DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/rest_api
    ```
 
@@ -148,21 +145,12 @@ copy .env.example .env
 
 ## Running the server
 
-JSON files (default):
-
 ```powershell
-$env:STORAGE = "json"
+python scripts/init_db.py --seed   # first time only (drops and recreates the tables)
 python -m app.main
 ```
 
-PostgreSQL:
-
-```powershell
-$env:STORAGE = "postgres"
-python -m app.main
-```
-
-(Or set `STORAGE` in `.env`.) The server prints `Listening on http://127.0.0.1:8000`. Try it:
+`DATABASE_URL` comes from `.env` or from the environment. The server logs `Starting on 127.0.0.1:8000` and then `Listening on http://127.0.0.1:8000`. Try it:
 
 ```powershell
 curl.exe -s http://127.0.0.1:8000/health
@@ -180,12 +168,21 @@ Run one file or class:
 
 ```powershell
 python -m unittest tests.test_router -v
-python -m unittest tests.test_api_json.JsonApiTests -v
+python -m unittest tests.test_api.ApiTests -v
 ```
 
-- `test_router.py`, `test_request_response.py`, `test_validators.py`: pure unit tests.
-- `test_api_json.py`: starts the real server on a free port with JSON storage in a temp folder.
-- `test_api_postgres.py`: same API cases against PostgreSQL. It is **skipped** if no database is reachable.
+There are 75 tests. Four files need no database:
+
+- `test_router.py`, `test_request_response.py`, `test_validators.py`, `test_health_config.py`: unit tests (routing, request/response objects, validators, health 503 with a failing check, missing `DATABASE_URL`).
+
+Two files need PostgreSQL. They start the real server on a free port and talk to it over HTTP:
+
+- `test_api.py` (`ApiTests`): HTTP behaviour. CRUD, validation (422), 404/405/400/413, bulk create, filters, sort, pagination.
+- `test_postgres.py` (`PostgresTests`, `SeedDataTests`): database-specific checks. Database constraints (negative price/stock, `ON DELETE RESTRICT`), duplicate names at repository level, `LIKE` wildcard escaping (`%` and `_`), every filter, every sort column in both directions, a page past the end, exact money values, bulk rollback, SQL injection text, 20 threads creating products at once with a pool of 4 connections, and the seed-data report numbers.
+
+Both DB files share the base class `PostgresTestCase` in `tests/helpers.py`.
+
+**The database tests do not skip.** If PostgreSQL is not reachable, they fail in `setUpClass` with `RuntimeError: PostgreSQL not reachable. Set TEST_DATABASE_URL (or DATABASE_URL) in .env to a test database that may be wiped.` A green run therefore always means the database was really tested.
 
 **Warning:** the PostgreSQL tests run `db/schema.sql` before every test, which **drops and recreates** `products` and `categories`. Point `TEST_DATABASE_URL` at a throwaway database. If it is not set, the tests use `DATABASE_URL` and will wipe that database.
 
@@ -197,7 +194,7 @@ Base URL: `http://127.0.0.1:8000`. Request and response bodies are JSON.
 
 | Method | Path | Query params | Description | Status codes |
 |---|---|---|---|---|
-| GET | `/health` | none | Service status, storage type, and (PostgreSQL) database latency. | 200, 503 (database down) |
+| GET | `/health` | none | Service status and database latency. | 200, 503 (database down) |
 | GET | `/categories` | `page`, `per_page` | Paginated list of categories, ordered by id. | 200, 422 |
 | POST | `/categories` | none | Create a category. Body: `name` (required), `description`. | 201, 400, 409 (name exists), 422 |
 | GET | `/categories/{id}` | none | One category. | 200, 404, 422 (bad id) |
@@ -210,9 +207,9 @@ Base URL: `http://127.0.0.1:8000`. Request and response bodies are JSON.
 | PUT | `/products/{id}` | none | Replace a product. Omitted optional fields go back to defaults. | 200, 400, 404, 422 |
 | PATCH | `/products/{id}` | none | Update only the fields sent (at least one). | 200, 400, 404, 422 |
 | DELETE | `/products/{id}` | none | Delete a product. | 200 `{"deleted": true, "id": N}`, 404, 422 |
-| GET | `/reports/inventory-by-category` | none | Per category: product count, total stock, inventory value, average price. PostgreSQL only. | 200, 501 (JSON storage) |
-| GET | `/reports/low-stock` | `threshold` (default 10, 0 to 1000000) | Products with `stock <= threshold`, lowest first. PostgreSQL only. | 200, 422, 501 |
-| GET | `/reports/price-summary` | none | Count, min, max and average price. PostgreSQL only. | 200, 501 |
+| GET | `/reports/inventory-by-category` | none | Per category: product count, total stock, inventory value, average price. | 200 |
+| GET | `/reports/low-stock` | `threshold` (default 10, 0 to 1000000) | Products with `stock <= threshold`, lowest first. | 200, 422 |
+| GET | `/reports/price-summary` | none | Count, min, max and average price. | 200 |
 
 Other behavior from the framework:
 
@@ -255,8 +252,7 @@ Every error has this shape. `details` is `null` when there is nothing to add.
 | 413 | `payload_too_large` | Body over 1 MB |
 | 422 | `validation_error` | Invalid field, id, query parameter, or unknown category |
 | 500 | `internal_error` | Unexpected bug (details only in the server log) |
-| 501 | `not_implemented` | Reports while `STORAGE=json` |
-| 503 | none (health body) | `GET /health` when the database check fails: `{"status": "error", "storage": "postgres", "database": {"ok": false}}` |
+| 503 | none (health body) | `GET /health` when the database check fails: `{"status": "error", "database": {"ok": false}}` |
 
 ### Pagination response shape
 
@@ -286,12 +282,11 @@ curl.exe -s -i -X DELETE http://127.0.0.1:8000/products
 | 3 | Error handling | [docs/stage-03-error-handling.md](docs/stage-03-error-handling.md) |
 | 4 | Models and validation | [docs/stage-04-models-validation.md](docs/stage-04-models-validation.md) |
 | 5 | Services and dependency injection | [docs/stage-05-services.md](docs/stage-05-services.md) |
-| 6 | JSON file storage | [docs/stage-06-json-storage.md](docs/stage-06-json-storage.md) |
-| 7 | PostgreSQL | [docs/stage-07-postgresql.md](docs/stage-07-postgresql.md) |
-| 8 | Reports, pagination, logging, health, config | [docs/stage-08-advanced-features.md](docs/stage-08-advanced-features.md) |
+| 6 | PostgreSQL | [docs/stage-06-postgresql.md](docs/stage-06-postgresql.md) |
+| 7 | Reports, pagination, logging, health, config | [docs/stage-07-advanced-features.md](docs/stage-07-advanced-features.md) |
+
+Presenting this project? Use the 60-minute [demo script](docs/demo-script.md) (helpers: `scripts/demo_framework.py`, `scripts/demo_rollback.py`).
 
 ## Known limits
 
-This is a teaching project. It uses a threaded standard-library server (no HTTP keep-alive, HTTP/1.0), has no authentication, and JSON storage supports one server process only. Each stage document ends with a list of limitations and ideas for improvement.
-#   p y t h o n - c o r e - 1 0 0 - d e m o  
- 
+This is a teaching project. It uses a threaded standard-library server (no HTTP keep-alive, HTTP/1.0), and has no authentication. Each stage document ends with a list of limitations and ideas for improvement.

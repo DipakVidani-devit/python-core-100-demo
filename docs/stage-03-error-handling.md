@@ -47,7 +47,7 @@ An `HTTPError` knows its status number, a short `code`, a `message`, optional `d
 | `Conflict` | 409 | `conflict` | duplicate category name, deleting a category that has products |
 | `PayloadTooLarge` | 413 | `payload_too_large` | defined in `core/errors.py` (the server builds the 413 reply itself with `error_response`) |
 | `ValidationError` | 422 | `validation_error` | validators, `parse_int` |
-| `NotImplementedYet` | 501 | `not_implemented` | reports in JSON mode |
+| `NotImplementedYet` | 501 | `not_implemented` | defined as a generic "not built yet" error; no route uses it at the moment |
 | `ServiceUnavailable` | 503 | `service_unavailable` | defined, exported by `core/__init__.py` |
 
 Each subclass just fixes the status and code:
@@ -176,16 +176,6 @@ curl.exe -s -X DELETE http://127.0.0.1:8000/categories/1
 {"error": {"code": "conflict", "message": "Category still has products", "details": {"id": 1, "product_count": 1}}}
 ```
 
-Not implemented (501), reports while `STORAGE=json`:
-
-```bash
-curl.exe -s http://127.0.0.1:8000/reports/low-stock
-```
-
-```json
-{"error": {"code": "not_implemented", "message": "Reports need STORAGE=postgres; they are not available with STORAGE=json", "details": null}}
-```
-
 An unexpected exception returns:
 
 ```json
@@ -209,7 +199,7 @@ and the server log shows the traceback.
 python -m unittest tests.test_request_response.AppHandleTests -v
 ```
 
-`tests/api_cases.py` also checks real status codes end to end (`test_unknown_route_404`, `test_method_not_allowed_405`, `test_category_duplicate_name_is_409`, `test_invalid_json_400`, and others).
+`tests/test_api.py` (needs PostgreSQL) also checks real status codes end to end (`test_unknown_route_404`, `test_method_not_allowed_405`, `test_category_duplicate_name_is_409`, `test_invalid_json_400`, and others).
 
 ## Limitations and possible improvements
 
@@ -217,7 +207,7 @@ python -m unittest tests.test_request_response.AppHandleTests -v
 - Error `code` values are plain strings with no central registry or documentation endpoint.
 - Messages are English only.
 - 500 responses carry no request ID, so matching a client report to a log line relies on the time and path.
-- `PayloadTooLarge` and `ServiceUnavailable` exist but the code paths that use them differ: the server builds the 413 reply directly, and the health route builds its own 503 body (see stage 8).
+- `PayloadTooLarge` and `ServiceUnavailable` exist but the code paths that use them differ: the server builds the 413 reply directly, and the health route builds its own 503 body (see stage 7).
 - A real framework would also handle `KeyboardInterrupt` and shutdown cleanly inside the server loop.
 
 ## Express.js comparison

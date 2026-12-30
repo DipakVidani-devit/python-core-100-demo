@@ -159,7 +159,7 @@ ThreadingHTTPServer  -- one new thread per request -->  RequestHandler.do_GET()
      access_logger.info("GET /products 200 0.5ms")
 ```
 
-Because every request runs in its own thread, any shared state (like the JSON repositories in stage 6) must be protected with locks. The module docstring says: "handlers must be thread safe".
+Because every request runs in its own thread, any shared state must be protected with locks. (The PostgreSQL repositories in stage 6 avoid shared state: each query borrows its own connection from a pool.) The module docstring says: "handlers must be thread safe".
 
 The server speaks HTTP/1.0 (you can see `HTTP/1.0 200 OK` in responses), so each request closes its connection.
 
@@ -181,9 +181,9 @@ curl.exe -s -i http://127.0.0.1:8000/health
 ```text
 HTTP/1.0 200 OK
 Content-Type: application/json; charset=utf-8
-Content-Length: 35
+Content-Length: 61
 
-{"status": "ok", "storage": "json"}
+{"status": "ok", "database": {"ok": true, "latency_ms": 0.6}}
 ```
 
 Invalid JSON body:
@@ -224,12 +224,12 @@ The server console shows the access log, for example:
 - `tests/test_request_response.py`
   - `RequestTests`: `test_query_takes_first_value`, `test_json_ok`, `test_json_invalid_is_400`, `test_json_empty_is_400`
   - `ResponseTests`: `test_json_response_encodes_special_types`, `test_unknown_type_still_fails`
-- `tests/api_cases.py` (run through a real server): `test_invalid_json_400`, `test_missing_body_400`, `test_body_too_large_413`.
+- `tests/test_api.py` (run through a real server, needs PostgreSQL): `test_invalid_json_400`, `test_missing_body_400`, `test_body_too_large_413`.
 - `tests/helpers.py` shows how to run the server in a background thread on port 0.
 
 ```bash
 python -m unittest tests.test_request_response -v
-python -m unittest tests.test_api_json -v
+python -m unittest tests.test_api -v   # needs PostgreSQL, see stage 6
 ```
 
 ## Limitations and possible improvements

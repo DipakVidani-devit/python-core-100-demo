@@ -6,13 +6,11 @@ from core.response import json_response
 logger = logging.getLogger("app.health")
 
 
-def register_health_routes(app, storage_name, db_check=None):
-    # db_check is a function that returns latency in ms or raises. None in JSON mode.
+def register_health_routes(app, db_check):
+    # db_check is a function that returns latency in ms or raises.
     @app.get("/health")
     def health(request):
-        body = {"status": "ok", "storage": storage_name}
-        if db_check is None:
-            return json_response(body)
+        body = {"status": "ok"}
         try:
             latency_ms = db_check()
         except Exception:

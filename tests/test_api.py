@@ -1,23 +1,10 @@
-"""API tests shared by the JSON and PostgreSQL test classes.
+"""HTTP behaviour tests (CRUD, validation, errors, bulk, filters) against real PostgreSQL."""
+import unittest
 
-Not collected by itself (the file name does not start with "test"). A test class
-mixes in ApiCases and sets self.client in setUp().
-"""
+from tests.helpers import PostgresTestCase
 
 
-class ApiCases:
-    def make_category(self, name):
-        status, _, body = self.client.post("/categories", {"name": name})
-        self.assertEqual(status, 201)
-        return body
-
-    def make_product(self, **fields):
-        data = {"name": "Thing", "price": 10}
-        data.update(fields)
-        status, _, body = self.client.post("/products", data)
-        self.assertEqual(status, 201, body)
-        return body
-
+class ApiTests(PostgresTestCase):
     def test_category_crud(self):
         category = self.make_category("Books")
         self.assertEqual(category["name"], "Books")
@@ -200,3 +187,7 @@ class ApiCases:
     def test_bad_id_in_path(self):
         status, _, _ = self.client.get("/products/abc")
         self.assertEqual(status, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -45,11 +45,10 @@ class Product:
 
 `price` is a `Decimal`, never a `float`, because money should not have binary rounding errors.
 
-Each model has three helpers:
+Each model has two helpers:
 
-- `from_dict(data)`: build an object from a PostgreSQL row (a dict) or a JSON-file entry. It converts ISO strings back to `datetime`, and for `Product` it does `Decimal(str(data["price"]))`.
+- `from_dict(data)`: build an object from a PostgreSQL row (a dict). For `Product` it does `Decimal(str(data["price"]))`, so money stays a `Decimal`.
 - `to_dict()`: for API responses. It keeps `Decimal` and `datetime` as they are, because `AppJSONEncoder` (stage 2) handles them.
-- `to_storage_dict()`: for the JSON file only. `price` becomes a string and dates become ISO text, so the file contains only plain JSON types.
 
 ### Step 2: field checkers
 
@@ -126,7 +125,7 @@ errors["items[%d]" % index] = error.details
  "page": page, "per_page": per_page, "limit": per_page, "offset": offset}
 ```
 
-Because the sort column is checked against a fixed tuple here, the repositories can use it safely (stage 7).
+Because the sort column is checked against a fixed tuple here, the repositories can use it safely (stage 6).
 
 ### Category validation
 

@@ -85,7 +85,7 @@ Walk through it:
 4. If the path matched but the method did not, remember that route's method. After the loop, if we remembered any, the path exists, so the answer is 405 with the list of allowed methods.
 5. Otherwise it is a 404.
 
-Path params are always **strings**. The route handlers convert them with `parse_int` (see stage 8 for `core/utils.py`).
+Path params are always **strings**. The route handlers convert them with `parse_int` (see stage 7 for `core/utils.py`).
 
 ### Step 4: the App and its decorators
 
@@ -222,7 +222,7 @@ Trailing slash: `curl.exe -s http://127.0.0.1:8000/health/` behaves the same as 
 python -m unittest tests.test_router -v
 ```
 
-The full API tests in `tests/api_cases.py` (`test_unknown_route_404`, `test_method_not_allowed_405`) check the same behavior through a real HTTP server.
+The full API tests in `tests/test_api.py` (`test_unknown_route_404`, `test_method_not_allowed_405`; they need PostgreSQL) check the same behavior through a real HTTP server.
 
 ## Limitations and possible improvements
 

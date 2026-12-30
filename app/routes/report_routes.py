@@ -1,4 +1,4 @@
-"""Report endpoints (PostgreSQL only; JSON mode answers 501 from the service)."""
+"""Report endpoints (read-only summaries built with SQL)."""
 from core.response import json_response
 from core.utils import parse_int
 

@@ -1,4 +1,4 @@
-# Stage 8: Reports, Pagination, Logging, Health Check and Configuration
+# Stage 7: Reports, Pagination, Logging, Health Check and Configuration
 
 ## Objective and purpose
 
@@ -14,7 +14,7 @@ The last stage adds the features that make an API usable in practice:
 
 - **Pagination**: `page` and `per_page` in, `{"data": [...], "pagination": {...}}` out.
 - **Aggregates**: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX` with `GROUP BY`; `LEFT JOIN` to keep empty groups.
-- **Feature availability by storage**: reports exist only with PostgreSQL. JSON mode answers 501.
+- **Reports in SQL**: the database does the grouping and adding up, and Python just returns the rows.
 - **Python `logging`**: loggers by name, one format, a level from config.
 - **Health check**: a cheap endpoint that tells a load balancer or a human the service is alive and the database answers.
 - **12-factor style config**: real environment variables override the `.env` file.
@@ -62,7 +62,7 @@ def parse_pagination(query, default_per_page=10, max_per_page=100):
     return page, per_page, offset
 ```
 
-Page 3 with 10 per page gives `offset = 20`, which is passed to `LIMIT ... OFFSET ...` (PostgreSQL) or to a list slice (JSON).
+Page 3 with 10 per page gives `offset = 20`, which is passed to `LIMIT ... OFFSET ...` .
 
 `build_pagination_meta` rounds the page count up:
 
@@ -101,13 +101,11 @@ WHERE p.stock <= %s ORDER BY p.stock ASC, p.id ASC
 
 **Price summary** is one row: `COUNT(*)`, `MIN`, `MAX`, `ROUND(AVG(price), 2)`.
 
-`ReportService` raises `NotImplementedYet` when it was built with no repository, which `create_app` does for `STORAGE=json`:
+`ReportService` is thin: each method calls the matching method on the report repository.
 
 ```python
-def _repo(self):
-    if self.report_repo is None:
-        raise NotImplementedYet("Reports need STORAGE=postgres; they are not available with STORAGE=json")
-    return self.report_repo
+def low_stock(self, threshold):
+    return self.report_repo.low_stock(threshold)
 ```
 
 Routes (`app/routes/report_routes.py`):
@@ -139,8 +137,8 @@ def setup_logging(level_name="INFO"):
 Named loggers in the code: `access` (one line per request, `core/server.py`), `core.app` (startup, and the traceback for unhandled errors), `app.main`, `app.health`. Sample output:
 
 ```text
-2026-12-29 14:33:49,738 INFO app.main: Starting with STORAGE=json
-2026-12-29 14:33:49,738 INFO core.app: Listening on http://127.0.0.1:8765
+2026-12-29 14:33:49,738 INFO app.main: Starting on 127.0.0.1:8001
+2026-12-29 14:33:49,738 INFO core.app: Listening on http://127.0.0.1:8001
 2026-12-29 14:33:52,806 INFO access: POST /products 201 2.0ms
 2026-12-29 14:33:53,378 INFO access: POST /products 400 0.1ms
 ```
@@ -150,12 +148,10 @@ The access log prints only the path (no query string), because it uses `urlsplit
 ### Part D: health check
 
 ```python
-def register_health_routes(app, storage_name, db_check=None):
+def register_health_routes(app, db_check):
     @app.get("/health")
     def health(request):
-        body = {"status": "ok", "storage": storage_name}
-        if db_check is None:
-            return json_response(body)
+        body = {"status": "ok"}
         try:
             latency_ms = db_check()
         except Exception:
@@ -167,7 +163,7 @@ def register_health_routes(app, storage_name, db_check=None):
         return json_response(body)
 ```
 
-`db_check` is a function passed in by `create_app` (it wraps `check_db(pool)`, which runs `SELECT 1` and returns the elapsed milliseconds, with a 3 second connection timeout). It is `None` in JSON mode, so the check does not touch the file system.
+`db_check` is a function passed in by `create_app` (it wraps `check_db(pool)`, which runs `SELECT 1` and returns the elapsed milliseconds, with a 3 second connection timeout). If it raises, the route answers 503.
 
 ### Part E: configuration
 
@@ -182,13 +178,11 @@ So **real environment variables win** over `.env`. It skips blank lines and `#` 
 
 `get_int_env` raises `ValueError` for a non-integer value. `get_bool_env` is available too (true values: `1`, `true`, `yes`, `on`).
 
-`app/config.py` reads everything into a `Settings` dataclass and validates it:
+`app/config.py` reads everything into a `Settings` dataclass (`host`, `port`, `log_level`, `database_url`, `pool_min`, `pool_max`) and validates it:
 
 ```python
-if settings.storage not in ("json", "postgres"):
-    raise ValueError("STORAGE must be 'json' or 'postgres', got %r" % settings.storage)
-if settings.storage == "postgres" and not settings.database_url:
-    raise ValueError("DATABASE_URL is required when STORAGE=postgres")
+if not settings.database_url:
+    raise ValueError("DATABASE_URL is required")
 ```
 
 | Variable | Default | Meaning |
@@ -196,12 +190,10 @@ if settings.storage == "postgres" and not settings.database_url:
 | `HOST` | `127.0.0.1` | bind address |
 | `PORT` | `8000` | port (integer) |
 | `LOG_LEVEL` | `INFO` | Python log level name |
-| `STORAGE` | `json` | `json` or `postgres` |
-| `JSON_DATA_DIR` | `data` | folder for the JSON files |
-| `DATABASE_URL` | empty | required for `postgres` |
+| `DATABASE_URL` | empty | required, startup fails without it |
 | `POOL_MIN` | `1` | minimum pool connections |
 | `POOL_MAX` | `10` | maximum pool connections |
-| `TEST_DATABASE_URL` | not set | only read by `tests/test_api_postgres.py` |
+| `TEST_DATABASE_URL` | not set | only read by the database tests |
 
 ## How it works internally
 
@@ -225,8 +217,6 @@ Configuration order: `.env` file < real environment variable. `main()` calls `lo
 
 ```text
 report route -> ReportService -> PgReportRepository -> SQL -> rows (dicts) -> json_response
-                     |
-                     +-- report_repo is None?  raise NotImplementedYet -> App.handle -> 501
 
 /health route -> db_check() -> check_db(pool) -> SELECT 1 -> latency in ms
                      |
@@ -257,25 +247,19 @@ curl.exe -s "http://127.0.0.1:8000/products?per_page=1000"
 {"error": {"code": "validation_error", "message": "Invalid parameter", "details": {"per_page": "must be <= 100"}}}
 ```
 
-Health, JSON mode:
+Health (the latency number varies):
 
 ```json
-{"status": "ok", "storage": "json"}
-```
-
-Health, PostgreSQL mode (the latency number varies):
-
-```json
-{"status": "ok", "storage": "postgres", "database": {"ok": true, "latency_ms": 1.4}}
+{"status": "ok", "database": {"ok": true, "latency_ms": 0.6}}
 ```
 
 Health, database down (status code 503):
 
 ```json
-{"status": "error", "storage": "postgres", "database": {"ok": false}}
+{"status": "error", "database": {"ok": false}}
 ```
 
-Reports in PostgreSQL mode. The numbers below come from a live run against the seeded database (what you should see right after `python scripts/init_db.py --seed`; `Decimal` values print as JSON numbers):
+Reports. The numbers below come from a live run against the seeded database (what you should see right after `python scripts/init_db.py --seed`; `Decimal` values print as JSON numbers):
 
 ```bash
 curl.exe -s http://127.0.0.1:8000/reports/inventory-by-category
@@ -311,33 +295,26 @@ curl.exe -s http://127.0.0.1:8000/reports/price-summary
 {"product_count": 10, "min_price": 3.2, "max_price": 89.0, "avg_price": 27.23}
 ```
 
-Reports in JSON mode (501):
-
-```json
-{"error": {"code": "not_implemented", "message": "Reports need STORAGE=postgres; they are not available with STORAGE=json", "details": null}}
-```
-
 ## Testing instructions
 
 - Pagination helpers: `tests/test_request_response.py`, class `UtilsTests` (`test_parse_int`, `test_parse_pagination`, `test_pagination_meta`).
-- Pagination end to end: `tests/api_cases.py` `test_filters_sort_pagination` and `test_invalid_query_params`.
-- Health: `JsonApiTests.test_health_shows_json_storage`, `PostgresApiTests.test_health_shows_postgres`.
-- Reports in JSON mode: `JsonApiTests.test_reports_are_501`.
-- Reports in PostgreSQL: `PostgresApiTests.test_reports` (checks the LEFT JOIN keeps an empty category, low-stock ordering, 422 on `threshold=abc`, and the price summary).
+- Pagination end to end: `tests/test_api.py` `test_filters_sort_pagination` and `test_invalid_query_params`. `tests/test_postgres.py` adds `test_page_past_the_end_is_empty_with_correct_total`, `test_each_filter` and `test_each_sort_column_both_directions`.
+- Health: `tests/test_health_config.py` (no database needed) checks 200 with a working `db_check` and 503 with a `db_check` that raises. `PostgresTests.test_health_reports_database` checks the real thing.
+- Config: `tests/test_health_config.py` checks that a missing `DATABASE_URL` raises `ValueError`.
+- Reports: `PostgresTests.test_reports` (the LEFT JOIN keeps an empty category, low-stock ordering, 422 on `threshold=abc`, and the price summary) and `SeedDataTests.test_seed_reports_match_the_documented_numbers` (the seed numbers shown above).
 
 ```bash
-python -m unittest tests.test_request_response.UtilsTests -v
-python -m unittest tests.test_api_json -v
-python -m unittest tests.test_api_postgres -v
+python -m unittest tests.test_request_response.UtilsTests tests.test_health_config -v
+python -m unittest tests.test_api tests.test_postgres -v
 ```
 
-The PostgreSQL tests drop and recreate tables. Read the warning in stage 7.
+The first line needs no database. The second needs PostgreSQL and fails loudly without it. The database tests drop and recreate tables. Read the warning in stage 6.
 
 ## Limitations and possible improvements
 
 - Offset pagination only. There is no cursor or `Link` header.
 - Reports are not cached, filtered by date, or paginated.
-- Reports are unavailable in JSON mode. Implementing them in Python would be possible, but the point of the stage is to show SQL.
+- Reports are plain SQL with no tests for every edge case (for example, products without a category are left out of the inventory report).
 - `/health` runs a database query on every call. There is no split between "liveness" and "readiness" checks.
 - Logging is plain text to stderr via `basicConfig`. There is no JSON format, no request ID, no log file rotation.
 - The `.env` parser is minimal (see `shortcut:` in `core/config.py`). `python-dotenv` handles more cases.

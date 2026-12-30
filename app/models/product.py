@@ -5,12 +5,6 @@ from decimal import Decimal
 from typing import Optional
 
 
-def _to_datetime(value):
-    if isinstance(value, str):
-        return datetime.fromisoformat(value)
-    return value
-
-
 @dataclass
 class Product:
     id: int
@@ -24,7 +18,7 @@ class Product:
 
     @classmethod
     def from_dict(cls, data):
-        # Works for a PostgreSQL row (dict) and for a JSON file entry (dict).
+        # Build a Product from a PostgreSQL row (a dict).
         return cls(
             id=data["id"],
             name=data["name"],
@@ -32,8 +26,8 @@ class Product:
             price=Decimal(str(data["price"])),
             stock=data["stock"],
             category_id=data["category_id"],
-            created_at=_to_datetime(data["created_at"]),
-            updated_at=_to_datetime(data["updated_at"]),
+            created_at=data["created_at"],
+            updated_at=data["updated_at"],
         )
 
     def to_dict(self):
@@ -48,11 +42,3 @@ class Product:
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
-
-    def to_storage_dict(self):
-        # For the JSON file: price as string keeps cents exact, dates as ISO text.
-        data = self.to_dict()
-        data["price"] = str(self.price)
-        data["created_at"] = self.created_at.isoformat()
-        data["updated_at"] = self.updated_at.isoformat()
-        return data

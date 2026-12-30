@@ -62,7 +62,7 @@ class PgCategoryRepository:
             with self.pool.connection() as conn:
                 cursor = conn.execute("DELETE FROM categories WHERE id = %s", (category_id,))
                 deleted = cursor.rowcount > 0
-        except psycopg.errors.ForeignKeyViolation:
+        except psycopg.errors.RestrictViolation:
             # ON DELETE RESTRICT: products still point at this category.
             raise Conflict("Category still has products", {"id": category_id})
         return deleted

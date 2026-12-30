@@ -1,10 +1,10 @@
-# Stage 7: PostgreSQL
+# Stage 6: PostgreSQL
 
 ## Objective and purpose
 
-Replace the JSON files with a real database. A database gives you transactions, constraints, indexes, and concurrent access from many processes. Thanks to the repository pattern (stage 5), only the repository classes and the wiring change. Services and routes stay the same.
+Store the data in a real database. A database gives you transactions, constraints, indexes, and concurrent access from many processes. The repository pattern (stage 5) keeps all SQL inside the repository classes, so services and routes never see it.
 
-Enable it with `STORAGE=postgres`. Packages: `psycopg[binary]` (the driver, "psycopg 3") and `psycopg-pool` (see `requirements.txt`).
+PostgreSQL is required: the app will not start without `DATABASE_URL`. Packages: `psycopg[binary]` (the driver, "psycopg 3") and `psycopg-pool` (see `requirements.txt`).
 
 ## Concepts introduced
 
@@ -12,7 +12,7 @@ Enable it with `STORAGE=postgres`. Packages: `psycopg[binary]` (the driver, "psy
 - **Transaction**: a group of statements that either all succeed or all are undone.
 - **Parameterized SQL**: values are sent separately from the SQL text, which prevents SQL injection.
 - **Constraints**: `UNIQUE`, `CHECK`, `FOREIGN KEY ... ON DELETE RESTRICT`, enforced by the database.
-- **Mapping DB errors to HTTP errors**: unique violation to 409, foreign key violation to 409 or 422.
+- **Mapping DB errors to HTTP errors**: unique violation to 409, restrict violation (delete) to 409, foreign key violation (insert/update) to 422.
 - **Schema and seed scripts.**
 
 ## Files created or modified
@@ -22,12 +22,13 @@ Enable it with `STORAGE=postgres`. Packages: `psycopg[binary]` (the driver, "psy
 | `app/db.py` | `create_pool(settings)`, `check_db(pool)` |
 | `app/repositories/pg_category_repository.py` | `PgCategoryRepository` |
 | `app/repositories/pg_product_repository.py` | `PgProductRepository`, `_build_where`, `_escape_like` |
-| `app/repositories/pg_report_repository.py` | `PgReportRepository` (stage 8) |
+| `app/repositories/pg_report_repository.py` | `PgReportRepository` (stage 7) |
 | `db/schema.sql` | tables, constraints, index |
 | `db/seed.sql` | sample data |
 | `scripts/init_db.py` | `init_database(database_url, seed=False)` runs the SQL files |
-| `app/main.py` | chooses the PG repositories when `STORAGE=postgres` |
-| `tests/test_api_postgres.py` | `PostgresApiTests` |
+| `app/main.py` | builds the pool and the PG repositories |
+| `tests/helpers.py` | `PostgresTestCase` base class for tests that need the database |
+| `tests/test_postgres.py` | `PostgresTests`, `SeedDataTests` |
 
 ## Step-by-step implementation explanation
 
@@ -168,7 +169,7 @@ except psycopg.errors.UniqueViolation:
 ```
 
 - Duplicate category name: `UniqueViolation` -> 409.
-- Deleting a category that has products: `ForeignKeyViolation` (from `ON DELETE RESTRICT`) -> 409 `Category still has products`.
+- Deleting a category that has products: `RestrictViolation` (from `ON DELETE RESTRICT`) -> 409 `Category still has products`. Note the name: `ON DELETE RESTRICT` raises `RestrictViolation`, not `ForeignKeyViolation`. `PgCategoryRepository.delete` catches `psycopg.errors.RestrictViolation`. (The service checks the product count first, so users normally get the friendlier 409 with `product_count`. This catch is the backstop if a product is added between the check and the delete.)
 - Product insert/update with an unknown `category_id`: `ForeignKeyViolation` -> 422 via `_bad_category()`.
 
 ### Step 8: bulk create is all-or-nothing
@@ -250,7 +251,6 @@ Database ready (with sample data).
 Run the server:
 
 ```powershell
-$env:STORAGE = "postgres"
 python -m app.main
 ```
 
@@ -266,6 +266,22 @@ Search text is just text (not SQL). This request returns zero matches and does n
 curl.exe -s "http://127.0.0.1:8000/products?search=%27%3B%20DROP%20TABLE%20products%3B--"
 ```
 
+The classic `' OR 1=1 --` trick is also just text (a live run against the seeded database):
+
+```json
+{"data": [], "pagination": {"page": 1, "per_page": 10, "total": 0, "total_pages": 0}}
+```
+
+Create a category and try to delete it while a product uses it (live run, seeded database, so the new category gets id 5):
+
+```json
+{"id": 5, "name": "Garden", "description": "Outdoor", "created_at": "2026-12-30T10:50:56.254090+05:30"}
+```
+
+```json
+{"error": {"code": "conflict", "message": "Category still has products", "details": {"id": 5, "product_count": 1}}}
+```
+
 Bulk with a bad category rolls back the whole batch (the service checks categories first and answers 422):
 
 ```json
@@ -274,19 +290,32 @@ Bulk with a bad category rolls back the whole batch (the service checks categori
 
 ## Testing instructions
 
-`tests/test_api_postgres.py`, class `PostgresApiTests` (inherits all of `ApiCases`):
+All tests that touch the database inherit `PostgresTestCase` (in `tests/helpers.py`). It checks that PostgreSQL is reachable, recreates the tables before every test (`init_database(url, seed=False)`), builds the app with `create_app`, and starts the real server on a free port.
 
-- `test_health_shows_postgres`
+`tests/test_postgres.py`, class `PostgresTests`:
+
+- `test_health_reports_database`
 - `test_repository_bulk_rolls_back_on_database_error`: calls `PgProductRepository.create_many` directly with item C using category 999, expects `ValidationError`, then checks the table has 0 rows. This proves the **database** rolled back (the service would have caught it earlier).
-- `test_reports` (stage 8)
+- `test_reports` (stage 7)
 - `test_sql_injection_attempt_is_just_text`
+- Constraints as the last line of defence: `test_database_rejects_negative_price`, `test_database_rejects_negative_stock`, `test_database_restricts_deleting_category_with_products` (raw SQL, so the service is bypassed)
+- Repository-level errors: `test_category_repository_delete_with_products_is_conflict` (the `RestrictViolation` mapping above), `test_category_repository_duplicate_name_is_conflict`
+- `test_like_wildcards_match_only_themselves`: `search=%` and `search=_` match only products that really contain those characters
+- `test_each_filter`, `test_each_sort_column_both_directions`, `test_page_past_the_end_is_empty_with_correct_total`
+- `test_put_patch_delete_missing_id_is_404`, `test_patch_changes_updated_at_but_not_created_at`
+- Money: `test_price_round_trips_exactly`, `test_three_decimal_price_is_422`
+- `test_concurrent_creates_with_small_pool`: 20 threads create products at once while the pool has only 4 connections. All 20 must succeed with distinct ids.
 
-These tests are skipped automatically (`@unittest.skipUnless(database_is_reachable(), ...)`) when no database is reachable.
+Class `SeedDataTests`: `test_seed_reports_match_the_documented_numbers` loads `seed.sql` and checks the report numbers shown in stage 7.
 
-**Warning:** `setUp` calls `init_database(DATABASE_URL, seed=False)`, which runs `schema.sql` and **drops both tables before every test**. Set `TEST_DATABASE_URL` to a separate database. If it is not set, `DATABASE_URL` is used.
+`tests/test_api.py` (`ApiTests`) holds the general HTTP cases and also runs against PostgreSQL.
+
+**These tests do not skip.** If the database is not reachable, `setUpClass` raises `RuntimeError: PostgreSQL not reachable. Set TEST_DATABASE_URL (or DATABASE_URL) in .env to a test database that may be wiped.` The tests would otherwise look green without testing anything.
+
+**Warning:** every test drops and recreates both tables. Set `TEST_DATABASE_URL` to a separate database. If it is not set, `DATABASE_URL` is used and that database gets wiped.
 
 ```bash
-python -m unittest tests.test_api_postgres -v
+python -m unittest tests.test_postgres -v
 ```
 
 ## Limitations and possible improvements
@@ -296,7 +325,7 @@ python -m unittest tests.test_api_postgres -v
 - Pagination uses `LIMIT/OFFSET`, which gets slow on very large offsets. Keyset pagination is faster.
 - `COUNT(*)` and the page query run as two statements in one transaction with the default isolation, so rows may change between them.
 - `search` with `ILIKE '%text%'` cannot use a normal index. Use full-text search or `pg_trgm` for big tables.
-- Category names are case-sensitive unique in PostgreSQL but case-insensitive in JSON mode.
+- Category names are unique case-sensitively (`Books` and `books` can both exist).
 - Pool size is not tuned for your CPU/DB limits. `POOL_MAX` defaults to 10.
 - Single connection string, no read replicas, no SSL options shown.
 

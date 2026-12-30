@@ -1,10 +1,46 @@
-"""Test helpers: run the real server in a background thread and call it with urllib."""
+"""Test helpers: run the real server in a background thread and call it with urllib.
+
+PostgresTestCase is the base class for every test that needs the database.
+WARNING: its setUp runs db/schema.sql which DROPS the tables. Use a test database
+(TEST_DATABASE_URL), not one holding data you care about.
+"""
 import json
+import os
 import threading
+import unittest
 import urllib.error
 import urllib.request
 
+import psycopg
+
+from app.config import Settings
+from app.main import create_app
+from core.config import load_env_file
 from core.server import make_server
+from scripts.init_db import ROOT, init_database
+
+load_env_file(os.path.join(ROOT, ".env"))
+DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+
+# The reachability check runs once and the answer is reused by every test class.
+_database_error = None
+_database_checked = False
+
+
+def database_error():
+    """Return None if the test database answers, otherwise a short reason text."""
+    global _database_error, _database_checked
+    if _database_checked:
+        return _database_error
+    _database_checked = True
+    if not DATABASE_URL:
+        _database_error = "no TEST_DATABASE_URL or DATABASE_URL is set"
+        return _database_error
+    try:
+        psycopg.connect(DATABASE_URL, connect_timeout=3).close()
+    except psycopg.Error as error:
+        _database_error = str(error).strip()
+    return _database_error
 
 
 class ApiClient:
@@ -57,3 +93,42 @@ class RunningServer:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=5)
+
+
+class PostgresTestCase(unittest.TestCase):
+    """Starts a fresh empty database and a running server for every test."""
+
+    pool_max = 4
+
+    @classmethod
+    def setUpClass(cls):
+        reason = database_error()
+        if reason is not None:
+            # Fail loudly: a silently skipped DB test would hide real problems.
+            raise RuntimeError(
+                "PostgreSQL not reachable. Set TEST_DATABASE_URL (or DATABASE_URL) in .env "
+                "to a test database that may be wiped. Reason: " + reason)
+
+    def setUp(self):
+        self.database_url = DATABASE_URL
+        init_database(DATABASE_URL, seed=False)  # fresh empty tables for every test
+        self.settings = Settings(database_url=DATABASE_URL, pool_min=1, pool_max=self.pool_max)
+        app, self.cleanup = create_app(self.settings)
+        self.running = RunningServer(app)
+        self.client = self.running.client
+
+    def tearDown(self):
+        self.running.stop()
+        self.cleanup()
+
+    def make_category(self, name):
+        status, _, body = self.client.post("/categories", {"name": name})
+        self.assertEqual(status, 201)
+        return body
+
+    def make_product(self, **fields):
+        data = {"name": "Thing", "price": 10}
+        data.update(fields)
+        status, _, body = self.client.post("/products", data)
+        self.assertEqual(status, 201, body)
+        return body
