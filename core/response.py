@@ -34,7 +34,28 @@ def json_response(data, status=200, headers=None):
     return Response(status, body, all_headers)
 
 
+def success_response(data=None, status=200, message="Success.", **extra):
+    # Every success: {"success": true, "message": ..., "data": ..., plus extras like "pagination"}.
+    return json_response(
+        {"success": True, "message": message, "data": data, **extra}, status
+    )
+
+
+def _flatten_details(details, prefix=""):
+    # {"items[1]": {"name": "required"}} -> [{"field": "items[1].name", "message": "required"}]
+    if isinstance(details, dict):
+        rows = []
+        for key, value in details.items():
+            rows.extend(_flatten_details(value, prefix + str(key) + "."))
+        return rows
+    return [{"field": prefix[:-1], "message": str(details)}]
+
+
 def error_response(status, code, message, details=None, headers=None):
-    # Every error in the API has this exact shape.
-    data = {"error": {"code": code, "message": message, "details": details}}
-    return json_response(data, status, headers)
+    # Every error: {"success": false, "message": ..., "error": {"code": ..., "details": [...]}}.
+    error = {"code": code.upper()}
+    if details:
+        error["details"] = _flatten_details(details)
+    return json_response(
+        {"success": False, "message": message, "error": error}, status, headers
+    )

@@ -101,11 +101,12 @@ class AppHandleTests(unittest.TestCase):
         self.assertEqual(
             json.loads(response.body),
             {
+                "success": False,
+                "message": "clash",
                 "error": {
-                    "code": "conflict",
-                    "message": "clash",
-                    "details": {"field": "name"},
-                }
+                    "code": "CONFLICT",
+                    "details": [{"field": "field", "message": "name"}],
+                },
             },
         )
 
@@ -120,7 +121,7 @@ class AppHandleTests(unittest.TestCase):
             response = self.call("GET", "/boom")
         self.assertEqual(response.status, 500)
         body = json.loads(response.body)
-        self.assertEqual(body["error"]["code"], "internal_error")
+        self.assertEqual(body["error"]["code"], "INTERNAL_ERROR")
         self.assertNotIn("secret", response.body.decode())
         self.assertIn(
             "secret internal detail", "\n".join(logs.output)

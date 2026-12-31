@@ -71,10 +71,10 @@
                   "",
                   "var body = pm.response.json();",
                   "pm.test(\"Has id and name\", function () {",
-                  "    pm.expect(body.id).to.be.a(\"number\");",
-                  "    pm.expect(body.name).to.eql(pm.collectionVariables.get(\"categoryName\"));",
+                  "    pm.expect(body.data.id).to.be.a(\"number\");",
+                  "    pm.expect(body.data.name).to.eql(pm.collectionVariables.get(\"categoryName\"));",
                   "});",
-                  "pm.collectionVariables.set(\"categoryId\", body.id);"
+                  "pm.collectionVariables.set(\"categoryId\", body.data.id);"
                 ]
               }
             }
@@ -163,7 +163,7 @@
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
                   "",
                   "pm.test(\"Same id\", function () {",
-                  "    pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"categoryId\")));",
+                  "    pm.expect(pm.response.json().data.id).to.eql(Number(pm.collectionVariables.get(\"categoryId\")));",
                   "});"
                 ]
               }
@@ -196,7 +196,7 @@
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
                   "",
                   "pm.test(\"Description updated\", function () {",
-                  "    pm.expect(pm.response.json().description).to.eql(\"Updated from Postman\");",
+                  "    pm.expect(pm.response.json().data.description).to.eql(\"Updated from Postman\");",
                   "});"
                 ]
               }
@@ -243,7 +243,7 @@
                   "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
                   "",
                   "pm.test(\"Error code is conflict\", function () {",
-                  "    pm.expect(pm.response.json().error.code).to.eql(\"conflict\");",
+                  "    pm.expect(pm.response.json().error.code).to.eql(\"CONFLICT\");",
                   "});"
                 ]
               }
@@ -296,10 +296,10 @@
                   "",
                   "var body = pm.response.json();",
                   "pm.test(\"Price and category saved\", function () {",
-                  "    pm.expect(body.price).to.eql(19.99);",
-                  "    pm.expect(body.category_id).to.eql(Number(pm.collectionVariables.get(\"categoryId\")));",
+                  "    pm.expect(body.data.price).to.eql(19.99);",
+                  "    pm.expect(body.data.category_id).to.eql(Number(pm.collectionVariables.get(\"categoryId\")));",
                   "});",
-                  "pm.collectionVariables.set(\"productId\", body.id);"
+                  "pm.collectionVariables.set(\"productId\", body.data.id);"
                 ]
               }
             }
@@ -344,7 +344,7 @@
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
                   "",
                   "pm.test(\"Same name\", function () {",
-                  "    pm.expect(pm.response.json().name).to.eql(\"Postman Mouse\");",
+                  "    pm.expect(pm.response.json().data.name).to.eql(\"Postman Mouse\");",
                   "});"
                 ]
               }
@@ -504,7 +504,7 @@
                   "pm.test(\"Status is 422\", function () { pm.response.to.have.status(422); });",
                   "",
                   "pm.test(\"Error points at items[1]\", function () {",
-                  "    pm.expect(pm.response.json().error.details).to.have.property(\"items[1]\");",
+                  "    pm.expect(pm.response.json().error.details[0].field).to.include(\"items[1]\");",
                   "});"
                 ]
               }
@@ -552,8 +552,8 @@
                   "",
                   "pm.test(\"Only stock changed\", function () {",
                   "    var body = pm.response.json();",
-                  "    pm.expect(body.stock).to.eql(42);",
-                  "    pm.expect(body.name).to.eql(\"Postman Mouse\");",
+                  "    pm.expect(body.data.stock).to.eql(42);",
+                  "    pm.expect(body.data.name).to.eql(\"Postman Mouse\");",
                   "});"
                 ]
               }
@@ -601,8 +601,8 @@
                   "",
                   "pm.test(\"All fields replaced\", function () {",
                   "    var body = pm.response.json();",
-                  "    pm.expect(body.name).to.eql(\"Postman Mouse v2\");",
-                  "    pm.expect(body.price).to.eql(25.5);",
+                  "    pm.expect(body.data.name).to.eql(\"Postman Mouse v2\");",
+                  "    pm.expect(body.data.price).to.eql(25.5);",
                   "});"
                 ]
               }
@@ -655,7 +655,7 @@
                   "pm.test(\"Status is 422\", function () { pm.response.to.have.status(422); });",
                   "",
                   "pm.test(\"All field errors at once\", function () {",
-                  "    var details = pm.response.json().error.details;",
+                  "    var details = Object.fromEntries(pm.response.json().error.details.map(function (d) { return [d.field, d.message]; }));",
                   "    pm.expect(details).to.have.keys(\"colour\", \"name\", \"price\", \"stock\");",
                   "});"
                 ]
@@ -702,7 +702,7 @@
                   "pm.test(\"Status is 422\", function () { pm.response.to.have.status(422); });",
                   "",
                   "pm.test(\"category_id error\", function () {",
-                  "    pm.expect(pm.response.json().error.details.category_id).to.eql(\"category does not exist\");",
+                  "    pm.expect((Object.fromEntries(pm.response.json().error.details.map(function (d) { return [d.field, d.message]; }))).category_id).to.eql(\"category does not exist\");",
                   "});"
                 ]
               }
@@ -748,7 +748,7 @@
                   "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });",
                   "",
                   "pm.test(\"Error code is bad_request\", function () {",
-                  "    pm.expect(pm.response.json().error.code).to.eql(\"bad_request\");",
+                  "    pm.expect(pm.response.json().error.code).to.eql(\"BAD_REQUEST\");",
                   "});"
                 ]
               }
@@ -794,7 +794,7 @@
                   "pm.test(\"Status is 422\", function () { pm.response.to.have.status(422); });",
                   "",
                   "pm.test(\"page error\", function () {",
-                  "    pm.expect(pm.response.json().error.details.page).to.eql(\"must be an integer\");",
+                  "    pm.expect((Object.fromEntries(pm.response.json().error.details.map(function (d) { return [d.field, d.message]; }))).page).to.eql(\"must be an integer\");",
                   "});"
                 ]
               }
@@ -832,7 +832,7 @@
                   "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });",
                   "",
                   "pm.test(\"Error code is not_found\", function () {",
-                  "    pm.expect(pm.response.json().error.code).to.eql(\"not_found\");",
+                  "    pm.expect(pm.response.json().error.code).to.eql(\"NOT_FOUND\");",
                   "});"
                 ]
               }
@@ -934,7 +934,7 @@
                   "pm.test(\"Status is 409\", function () { pm.response.to.have.status(409); });",
                   "",
                   "pm.test(\"Reports product count\", function () {",
-                  "    pm.expect(pm.response.json().error.details.product_count).to.be.above(0);",
+                  "    pm.expect(Number((Object.fromEntries(pm.response.json().error.details.map(function (d) { return [d.field, d.message]; }))).product_count)).to.be.above(0);",
                   "});"
                 ]
               }
@@ -1048,7 +1048,7 @@
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
                   "",
                   "pm.test(\"Has min, max, avg\", function () {",
-                  "    pm.expect(pm.response.json()).to.have.keys(\"product_count\", \"min_price\", \"max_price\", \"avg_price\");",
+                  "    pm.expect(pm.response.json().data).to.have.keys(\"product_count\", \"min_price\", \"max_price\", \"avg_price\");",
                   "});"
                 ]
               }
@@ -1086,7 +1086,7 @@
                 "exec": [
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
                   "",
-                  "pm.test(\"Deleted\", function () { pm.expect(pm.response.json().deleted).to.eql(true); });"
+                  "pm.test(\"Deleted\", function () { pm.expect(pm.response.json().data.deleted).to.eql(true); });"
                 ]
               }
             }
@@ -1204,7 +1204,7 @@
                 "exec": [
                   "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
                   "",
-                  "pm.test(\"Deleted\", function () { pm.expect(pm.response.json().deleted).to.eql(true); });"
+                  "pm.test(\"Deleted\", function () { pm.expect(pm.response.json().data.deleted).to.eql(true); });"
                 ]
               }
             }

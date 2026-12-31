@@ -93,10 +93,10 @@ class PostgresTests(PostgresTestCase):
 
         status, _, body = self.client.get("/reports/price-summary")
         self.assertEqual(status, 200)
-        self.assertEqual(body["product_count"], 3)
-        self.assertEqual(body["min_price"], 10.0)
-        self.assertEqual(body["max_price"], 30.0)
-        self.assertEqual(body["avg_price"], 20.0)
+        self.assertEqual(body["data"]["product_count"], 3)
+        self.assertEqual(body["data"]["min_price"], 10.0)
+        self.assertEqual(body["data"]["max_price"], 30.0)
+        self.assertEqual(body["data"]["avg_price"], 20.0)
 
     def test_sql_injection_attempt_is_just_text(self):
         self.make_product(name="Normal", price=1)
@@ -238,10 +238,11 @@ class PostgresTests(PostgresTestCase):
     def test_patch_changes_updated_at_but_not_created_at(self):
         product = self.make_product()
         time.sleep(0.05)  # now() must move forward between the two requests
-        status, _, patched = self.client.patch(
+        status, _, resp = self.client.patch(
             "/products/%d" % product["id"], {"stock": 9}
         )
         self.assertEqual(status, 200)
+        patched = resp["data"]
         self.assertEqual(patched["created_at"], product["created_at"])
         self.assertGreater(
             patched["updated_at"], product["updated_at"]
@@ -253,7 +254,7 @@ class PostgresTests(PostgresTestCase):
         product = self.make_product(price="19.99")
         status, _, body = self.client.get("/products/%d" % product["id"])
         self.assertEqual(status, 200)
-        self.assertEqual(body["price"], 19.99)
+        self.assertEqual(body["data"]["price"], 19.99)
         with psycopg.connect(self.database_url) as conn:
             row = conn.execute(
                 "SELECT price::text FROM products WHERE id = %s", (product["id"],)
@@ -263,7 +264,7 @@ class PostgresTests(PostgresTestCase):
     def test_three_decimal_price_is_422(self):
         status, _, body = self.client.post("/products", {"name": "X", "price": "1.005"})
         self.assertEqual(status, 422)
-        self.assertIn("price", body["error"]["details"])
+        self.assertIn("price", [d["field"] for d in body["error"]["details"]])
 
     # ---- concurrency ----
 
@@ -291,7 +292,7 @@ class PostgresTests(PostgresTestCase):
         ids = set()
         for status, body in results:
             self.assertEqual(status, 201, body)
-            ids.add(body["id"])
+            ids.add(body["data"]["id"])
         self.assertEqual(len(ids), 20)
         self.assertEqual(self.names("per_page=100")[1]["total"], 20)
 
@@ -314,10 +315,10 @@ class SeedDataTests(PostgresTestCase):
 
         status, _, body = self.client.get("/reports/price-summary")
         self.assertEqual(status, 200)
-        self.assertEqual(body["product_count"], 10)
-        self.assertEqual(body["min_price"], 3.2)
-        self.assertEqual(body["max_price"], 89.0)
-        self.assertEqual(body["avg_price"], 27.23)
+        self.assertEqual(body["data"]["product_count"], 10)
+        self.assertEqual(body["data"]["min_price"], 3.2)
+        self.assertEqual(body["data"]["max_price"], 89.0)
+        self.assertEqual(body["data"]["avg_price"], 27.23)
 
 
 if __name__ == "__main__":

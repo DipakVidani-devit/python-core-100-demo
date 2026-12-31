@@ -132,11 +132,11 @@ class PostgresTestCase(unittest.TestCase):
     def make_category(self, name):
         status, _, body = self.client.post("/categories", {"name": name})
         self.assertEqual(status, 201)
-        return body
+        return body["data"]
 
     def make_product(self, **fields):
         data = {"name": "Thing", "price": 10}
         data.update(fields)
         status, _, body = self.client.post("/products", data)
         self.assertEqual(status, 201, body)
-        return body
+        return body["data"]

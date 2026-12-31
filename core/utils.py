@@ -36,5 +36,10 @@ def build_pagination_meta(page, per_page, total):
     }
 
 
-def build_list_body(items, page, per_page, total):
-    return {"data": items, "pagination": build_pagination_meta(page, per_page, total)}
+def build_list_body(items, page, per_page, total, message="Success."):
+    return {
+        "success": True,
+        "message": message,
+        "data": items,
+        "pagination": build_pagination_meta(page, per_page, total),
+    }
