@@ -1,4 +1,5 @@
 """Product endpoints. Each handler: parse request -> call service -> build response."""
+
 from app.validators import product_validator
 from core.response import json_response
 from core.utils import build_list_body, parse_int
@@ -12,7 +13,9 @@ def register_product_routes(app, service):
         items = []
         for product in products:
             items.append(product.to_dict())
-        return json_response(build_list_body(items, options["page"], options["per_page"], total))
+        return json_response(
+            build_list_body(items, options["page"], options["per_page"], total)
+        )
 
     @app.post("/products")
     def create_product(request):

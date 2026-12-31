@@ -3,6 +3,7 @@
 This file wires everything together by hand (dependency injection):
 repositories -> services -> routes.
 """
+
 import logging
 import sys
 

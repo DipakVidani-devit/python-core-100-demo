@@ -5,6 +5,7 @@ Safe SQL rules used here:
 - WHERE is built by joining FIXED text fragments (never user text),
 - sort column and direction come from the whitelist dicts below.
 """
+
 import psycopg.errors
 
 from app.models.product import Product
@@ -72,8 +73,13 @@ class PgProductRepository:
                 "SELECT COUNT(*) AS total FROM products" + where_sql, params
             ).fetchone()["total"]
             rows = conn.execute(
-                "SELECT " + COLUMNS + " FROM products" + where_sql
-                + " ORDER BY " + order_sql + ", id ASC LIMIT %s OFFSET %s",
+                "SELECT "
+                + COLUMNS
+                + " FROM products"
+                + where_sql
+                + " ORDER BY "
+                + order_sql
+                + ", id ASC LIMIT %s OFFSET %s",
                 params + [limit, offset],
             ).fetchall()
         products = []
@@ -108,8 +114,13 @@ class PgProductRepository:
                     row = conn.execute(
                         "INSERT INTO products (name, description, price, stock, category_id) "
                         "VALUES (%s, %s, %s, %s, %s) RETURNING " + COLUMNS,
-                        (clean["name"], clean["description"], clean["price"],
-                         clean["stock"], clean["category_id"]),
+                        (
+                            clean["name"],
+                            clean["description"],
+                            clean["price"],
+                            clean["stock"],
+                            clean["category_id"],
+                        ),
                     ).fetchone()
                 except psycopg.errors.ForeignKeyViolation:
                     if len(clean_items) == 1:
@@ -132,8 +143,10 @@ class PgProductRepository:
         try:
             with self.pool.connection() as conn:
                 row = conn.execute(
-                    "UPDATE products SET " + ", ".join(set_parts)
-                    + " WHERE id = %s RETURNING " + COLUMNS,
+                    "UPDATE products SET "
+                    + ", ".join(set_parts)
+                    + " WHERE id = %s RETURNING "
+                    + COLUMNS,
                     params,
                 ).fetchone()
         except psycopg.errors.ForeignKeyViolation:
@@ -150,6 +163,7 @@ class PgProductRepository:
     def count_by_category(self, category_id):
         with self.pool.connection() as conn:
             row = conn.execute(
-                "SELECT COUNT(*) AS total FROM products WHERE category_id = %s", (category_id,)
+                "SELECT COUNT(*) AS total FROM products WHERE category_id = %s",
+                (category_id,),
             ).fetchone()
         return row["total"]

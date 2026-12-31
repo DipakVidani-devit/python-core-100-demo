@@ -3,6 +3,7 @@
 Each _check_x function returns (clean_value, error_message). Exactly one of them is None.
 All field errors are collected and raised together as one 422.
 """
+
 from decimal import Decimal, InvalidOperation
 
 from core.errors import ValidationError
@@ -11,7 +12,7 @@ from core.utils import parse_int, parse_pagination
 MAX_NAME = 200
 MAX_DESCRIPTION = 2000
 MAX_PRICE = Decimal("99999999.99")  # NUMERIC(10,2)
-MAX_STOCK = 2147483647              # PostgreSQL INT
+MAX_STOCK = 2147483647  # PostgreSQL INT
 MAX_BULK_ITEMS = 100
 
 SORT_FIELDS = ("name", "price", "created_at")
@@ -139,12 +140,18 @@ def validate_patch(data):
 def validate_bulk(data):
     """Body must be a JSON array of products. Returns a list of clean dicts."""
     if not isinstance(data, list):
-        raise ValidationError("Validation failed", {"body": "must be a JSON array of products"})
+        raise ValidationError(
+            "Validation failed", {"body": "must be a JSON array of products"}
+        )
     if len(data) == 0:
-        raise ValidationError("Validation failed", {"body": "must contain at least one product"})
+        raise ValidationError(
+            "Validation failed", {"body": "must contain at least one product"}
+        )
     if len(data) > MAX_BULK_ITEMS:
-        raise ValidationError("Validation failed",
-                              {"body": "must contain at most %d products" % MAX_BULK_ITEMS})
+        raise ValidationError(
+            "Validation failed",
+            {"body": "must contain at most %d products" % MAX_BULK_ITEMS},
+        )
     errors = {}
     clean_items = []
     index = 0
@@ -226,6 +233,11 @@ def validate_list_query(query):
     if errors:
         raise ValidationError("Invalid query parameters", errors)
     return {
-        "filters": filters, "sort": sort, "order": order,
-        "page": page, "per_page": per_page, "limit": per_page, "offset": offset,
+        "filters": filters,
+        "sort": sort,
+        "order": order,
+        "page": page,
+        "per_page": per_page,
+        "limit": per_page,
+        "offset": offset,
     }

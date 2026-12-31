@@ -38,12 +38,17 @@ class ResponseTests(unittest.TestCase):
         }
         response = json_response(data, 201)
         self.assertEqual(response.status, 201)
-        self.assertEqual(response.headers["Content-Type"], "application/json; charset=utf-8")
-        self.assertEqual(json.loads(response.body), {
-            "price": 9.99,
-            "day": "2024-01-02",
-            "when": "2024-01-02T03:04:05+00:00",
-        })
+        self.assertEqual(
+            response.headers["Content-Type"], "application/json; charset=utf-8"
+        )
+        self.assertEqual(
+            json.loads(response.body),
+            {
+                "price": 9.99,
+                "day": "2024-01-02",
+                "when": "2024-01-02T03:04:05+00:00",
+            },
+        )
 
     def test_unknown_type_still_fails(self):
         with self.assertRaises(TypeError):
@@ -93,9 +98,16 @@ class AppHandleTests(unittest.TestCase):
     def test_http_error_shape(self):
         response = self.call("GET", "/conflict")
         self.assertEqual(response.status, 409)
-        self.assertEqual(json.loads(response.body), {
-            "error": {"code": "conflict", "message": "clash", "details": {"field": "name"}}
-        })
+        self.assertEqual(
+            json.loads(response.body),
+            {
+                "error": {
+                    "code": "conflict",
+                    "message": "clash",
+                    "details": {"field": "name"},
+                }
+            },
+        )
 
     def test_not_found_and_405(self):
         self.assertEqual(self.call("GET", "/nothing").status, 404)
@@ -110,7 +122,9 @@ class AppHandleTests(unittest.TestCase):
         body = json.loads(response.body)
         self.assertEqual(body["error"]["code"], "internal_error")
         self.assertNotIn("secret", response.body.decode())
-        self.assertIn("secret internal detail", "\n".join(logs.output))  # traceback is logged
+        self.assertIn(
+            "secret internal detail", "\n".join(logs.output)
+        )  # traceback is logged
 
     def test_handler_must_return_response(self):
         with self.assertLogs("core.app", level="ERROR"):

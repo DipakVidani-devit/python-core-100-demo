@@ -1,4 +1,5 @@
 """Response object and JSON helpers."""
+
 import json
 from datetime import date
 from decimal import Decimal

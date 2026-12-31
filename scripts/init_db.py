@@ -3,6 +3,7 @@
 WARNING: db/schema.sql DROPS and recreates the tables, so all existing data is lost.
 Only run it on a development database. (psql is not needed, psycopg runs the SQL.)
 """
+
 import argparse
 import os
 import sys
@@ -25,7 +26,9 @@ def _read_sql(name):
 
 def init_database(database_url, seed=False):
     """Run schema.sql (and seed.sql if seed=True) in one transaction."""
-    with psycopg.connect(database_url) as conn:  # commits on success, rolls back on error
+    with psycopg.connect(
+        database_url
+    ) as conn:  # commits on success, rolls back on error
         conn.execute(_read_sql("schema.sql"))
         if seed:
             conn.execute(_read_sql("seed.sql"))

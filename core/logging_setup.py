@@ -1,4 +1,5 @@
 """Logging setup. Call once at startup."""
+
 import logging
 
 

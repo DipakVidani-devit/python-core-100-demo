@@ -1,4 +1,5 @@
 """Request object built by the server from the raw HTTP request."""
+
 import json
 from urllib.parse import parse_qs
 
@@ -10,8 +11,8 @@ class Request:
         self.method = method
         self.path = path
         self.headers = headers or {}  # header names are lowercase, e.g. "content-type"
-        self.body = body              # raw bytes
-        self.params = {}              # path params like {"id": "5"}, filled by the router
+        self.body = body  # raw bytes
+        self.params = {}  # path params like {"id": "5"}, filled by the router
         self.query = self._parse_query(query_string)
 
     def _parse_query(self, query_string):

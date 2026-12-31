@@ -1,4 +1,5 @@
 """Settings read from environment variables (after core.config.load_env_file)."""
+
 from dataclasses import dataclass
 
 from core.config import get_env, get_int_env

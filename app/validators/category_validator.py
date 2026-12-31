@@ -1,4 +1,5 @@
 """Category input validation. Collects all field errors, then raises one 422."""
+
 from core.errors import ValidationError
 
 MAX_NAME = 100

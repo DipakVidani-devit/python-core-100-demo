@@ -3,6 +3,7 @@
 WARNING: setUp runs db/schema.sql which DROPS the tables. Use a test database
 (TEST_DATABASE_URL), not one holding data you care about.
 """
+
 import threading
 import time
 import unittest
@@ -44,8 +45,15 @@ class PostgresTests(PostgresTestCase):
             items = []
             for name in ("A", "B", "C"):
                 category_id = 999 if name == "C" else None
-                items.append({"name": name, "description": None, "price": 1, "stock": 1,
-                              "category_id": category_id})
+                items.append(
+                    {
+                        "name": name,
+                        "description": None,
+                        "price": 1,
+                        "stock": 1,
+                        "category_id": category_id,
+                    }
+                )
             with self.assertRaises(ValidationError):
                 repo.create_many(items)
             products, total = repo.find_all({}, "name", "asc", 10, 0)
@@ -57,7 +65,9 @@ class PostgresTests(PostgresTestCase):
         books = self.make_category("Books")
         self.make_category("Empty")
         self.make_product(name="Cheap", price="10.00", stock=2, category_id=books["id"])
-        self.make_product(name="Pricey", price="30.00", stock=1, category_id=books["id"])
+        self.make_product(
+            name="Pricey", price="30.00", stock=1, category_id=books["id"]
+        )
         self.make_product(name="Plenty", price="20.00", stock=50)
 
         status, _, body = self.client.get("/reports/inventory-by-category")
@@ -90,7 +100,9 @@ class PostgresTests(PostgresTestCase):
 
     def test_sql_injection_attempt_is_just_text(self):
         self.make_product(name="Normal", price=1)
-        status, _, body = self.client.get("/products?search=" + "%27%3B%20DROP%20TABLE%20products%3B--")
+        status, _, body = self.client.get(
+            "/products?search=" + "%27%3B%20DROP%20TABLE%20products%3B--"
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body["pagination"]["total"], 0)
         status, _, body = self.client.get("/products")
@@ -106,7 +118,9 @@ class PostgresTests(PostgresTestCase):
     def test_database_rejects_negative_stock(self):
         with psycopg.connect(self.database_url) as conn:
             with self.assertRaises(psycopg.errors.CheckViolation):
-                conn.execute("INSERT INTO products (name, price, stock) VALUES ('Bad', 1, -5)")
+                conn.execute(
+                    "INSERT INTO products (name, price, stock) VALUES ('Bad', 1, -5)"
+                )
 
     def test_database_restricts_deleting_category_with_products(self):
         books = self.make_category("Books")
@@ -152,20 +166,39 @@ class PostgresTests(PostgresTestCase):
         books = self.make_category("Books")
         toys = self.make_category("Toys")
         self.make_product(name="Alpha", price="5.00", stock=0, category_id=books["id"])
-        self.make_product(name="Bravo", price="15.00", stock=3, category_id=books["id"],
-                          description="A Red thing")
-        self.make_product(name="Charlie", price="25.00", stock=7, category_id=toys["id"])
+        self.make_product(
+            name="Bravo",
+            price="15.00",
+            stock=3,
+            category_id=books["id"],
+            description="A Red thing",
+        )
+        self.make_product(
+            name="Charlie", price="25.00", stock=7, category_id=toys["id"]
+        )
         self.make_product(name="Delta", price="35.00", stock=1)
 
-        self.assertEqual(self.names("category_id=%d&sort=name" % toys["id"])[0], ["Charlie"])
+        self.assertEqual(
+            self.names("category_id=%d&sort=name" % toys["id"])[0], ["Charlie"]
+        )
         self.assertEqual(self.names("min_price=25&sort=name")[0], ["Charlie", "Delta"])
         self.assertEqual(self.names("max_price=15&sort=name")[0], ["Alpha", "Bravo"])
-        self.assertEqual(self.names("min_price=15&max_price=25&sort=name")[0], ["Bravo", "Charlie"])
-        self.assertEqual(self.names("in_stock=true&sort=name")[0], ["Bravo", "Charlie", "Delta"])
+        self.assertEqual(
+            self.names("min_price=15&max_price=25&sort=name")[0], ["Bravo", "Charlie"]
+        )
+        self.assertEqual(
+            self.names("in_stock=true&sort=name")[0], ["Bravo", "Charlie", "Delta"]
+        )
         self.assertEqual(self.names("in_stock=false")[0], ["Alpha"])
-        self.assertEqual(self.names("search=red")[0], ["Bravo"])     # case-insensitive, description
-        self.assertEqual(self.names("search=CHAR")[0], ["Charlie"])  # case-insensitive, name
-        self.assertEqual(self.names("category_id=%d&in_stock=true" % books["id"])[0], ["Bravo"])
+        self.assertEqual(
+            self.names("search=red")[0], ["Bravo"]
+        )  # case-insensitive, description
+        self.assertEqual(
+            self.names("search=CHAR")[0], ["Charlie"]
+        )  # case-insensitive, name
+        self.assertEqual(
+            self.names("category_id=%d&in_stock=true" % books["id"])[0], ["Bravo"]
+        )
 
     def test_each_sort_column_both_directions(self):
         # Created in this order, so created_at ascending is Mango, Apple, Cherry.
@@ -205,10 +238,14 @@ class PostgresTests(PostgresTestCase):
     def test_patch_changes_updated_at_but_not_created_at(self):
         product = self.make_product()
         time.sleep(0.05)  # now() must move forward between the two requests
-        status, _, patched = self.client.patch("/products/%d" % product["id"], {"stock": 9})
+        status, _, patched = self.client.patch(
+            "/products/%d" % product["id"], {"stock": 9}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(patched["created_at"], product["created_at"])
-        self.assertGreater(patched["updated_at"], product["updated_at"])  # ISO text sorts by time
+        self.assertGreater(
+            patched["updated_at"], product["updated_at"]
+        )  # ISO text sorts by time
 
     # ---- money ----
 
@@ -218,8 +255,9 @@ class PostgresTests(PostgresTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["price"], 19.99)
         with psycopg.connect(self.database_url) as conn:
-            row = conn.execute("SELECT price::text FROM products WHERE id = %s",
-                               (product["id"],)).fetchone()
+            row = conn.execute(
+                "SELECT price::text FROM products WHERE id = %s", (product["id"],)
+            ).fetchone()
         self.assertEqual(row[0], "19.99")  # stored as exact NUMERIC, no float error
 
     def test_three_decimal_price_is_422(self):
@@ -235,7 +273,9 @@ class PostgresTests(PostgresTestCase):
         lock = threading.Lock()
 
         def create_one(number):
-            status, _, body = self.client.post("/products", {"name": "P%d" % number, "price": 1})
+            status, _, body = self.client.post(
+                "/products", {"name": "P%d" % number, "price": 1}
+            )
             with lock:
                 results.append((status, body))
 
@@ -259,7 +299,9 @@ class PostgresTests(PostgresTestCase):
 class SeedDataTests(PostgresTestCase):
     def setUp(self):
         super().setUp()
-        init_database(self.database_url, seed=True)  # replace the empty tables with sample data
+        init_database(
+            self.database_url, seed=True
+        )  # replace the empty tables with sample data
 
     def test_seed_reports_match_the_documented_numbers(self):
         status, _, body = self.client.get("/reports/inventory-by-category")

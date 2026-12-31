@@ -1,4 +1,5 @@
 """Category business rules. Works with any repository that has the same method names."""
+
 from core.errors import Conflict, NotFound
 
 
@@ -31,8 +32,10 @@ class CategoryService:
         self.get_category(category_id)  # 404 if missing
         product_count = self.product_repo.count_by_category(category_id)
         if product_count > 0:
-            raise Conflict("Category still has products",
-                           {"id": category_id, "product_count": product_count})
+            raise Conflict(
+                "Category still has products",
+                {"id": category_id, "product_count": product_count},
+            )
         # The count above gives a friendly 409. ON DELETE RESTRICT is the backstop
         # if a product is added between the count and the delete.
         self.category_repo.delete(category_id)

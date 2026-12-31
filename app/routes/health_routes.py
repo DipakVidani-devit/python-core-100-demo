@@ -1,4 +1,5 @@
 """GET /health: used by load balancers and humans to see if the service is alive."""
+
 import logging
 
 from core.response import json_response

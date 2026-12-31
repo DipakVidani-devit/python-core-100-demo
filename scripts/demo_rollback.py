@@ -7,6 +7,7 @@ the database. This script calls the repository directly to show what the
 transaction does: item 0 ("Pen") is inserted, item 1 fails with a foreign key
 error, and PostgreSQL undoes item 0 too. The product count does not change.
 """
+
 import os
 import sys
 from decimal import Decimal
@@ -32,8 +33,20 @@ def main():
     pool = create_pool(load_settings())
     repo = PgProductRepository(pool)
     items = [
-        {"name": "Pen", "description": None, "price": Decimal("1.50"), "stock": 5, "category_id": None},
-        {"name": "Ghost", "description": None, "price": Decimal("1.00"), "stock": 1, "category_id": 999999},
+        {
+            "name": "Pen",
+            "description": None,
+            "price": Decimal("1.50"),
+            "stock": 5,
+            "category_id": None,
+        },
+        {
+            "name": "Ghost",
+            "description": None,
+            "price": Decimal("1.00"),
+            "stock": 1,
+            "category_id": 999999,
+        },
     ]
     try:
         print("Products before:", count_products(repo))

@@ -26,8 +26,13 @@ class MethodNotAllowed(HTTPError):
     def __init__(self, allowed_methods):
         # The Allow header tells the client which methods this path supports.
         headers = {"Allow": ", ".join(allowed_methods)}
-        super().__init__(405, "method_not_allowed", "Method not allowed",
-                         {"allowed": allowed_methods}, headers)
+        super().__init__(
+            405,
+            "method_not_allowed",
+            "Method not allowed",
+            {"allowed": allowed_methods},
+            headers,
+        )
 
 
 class Conflict(HTTPError):

@@ -1,4 +1,5 @@
 """Product model: a plain data holder. Price is a Decimal (never float) for money."""
+
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal

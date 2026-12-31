@@ -1,4 +1,5 @@
 """App: the object you register routes on (like `const app = express()`)."""
+
 import logging
 
 from core.errors import HTTPError
@@ -33,6 +34,7 @@ class App:
         def register(handler):
             self.router.add(method, pattern, handler)
             return handler
+
         return register
 
     def handle(self, request):
@@ -43,11 +45,14 @@ class App:
             request.params = params
             response = handler(request)
             if not isinstance(response, Response):
-                raise TypeError("Handler must return a Response, got " + type(response).__name__)
+                raise TypeError(
+                    "Handler must return a Response, got " + type(response).__name__
+                )
             return response
         except HTTPError as error:
-            return error_response(error.status, error.code, error.message,
-                                  error.details, error.headers)
+            return error_response(
+                error.status, error.code, error.message, error.details, error.headers
+            )
         except Exception:
             # Unknown bug: log the traceback for us, tell the client nothing about it.
             logger.exception("Unhandled error on %s %s", request.method, request.path)

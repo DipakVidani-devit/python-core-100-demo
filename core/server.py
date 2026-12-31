@@ -2,6 +2,7 @@
 
 ThreadingHTTPServer starts one thread per request, so handlers must be thread safe.
 """
+
 import logging
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,8 +39,13 @@ def make_handler(app):
             self.write_response(response)
             duration_ms = (time.perf_counter() - start) * 1000
             parts = urlsplit(self.path)
-            access_logger.info("%s %s %d %.1fms", self.command, parts.path,
-                               response.status, duration_ms)
+            access_logger.info(
+                "%s %s %d %.1fms",
+                self.command,
+                parts.path,
+                response.status,
+                duration_ms,
+            )
 
         def build_response(self):
             length_text = self.headers.get("Content-Length", "0")
@@ -49,13 +55,18 @@ def make_handler(app):
                 length = -1
             if length < 0:
                 self.close_connection = True
-                return error_response(400, "bad_request", "Invalid Content-Length header")
+                return error_response(
+                    400, "bad_request", "Invalid Content-Length header"
+                )
             if length > MAX_BODY_SIZE:
                 self.drain_body(length)
                 self.close_connection = True
-                return error_response(413, "payload_too_large",
-                                      "Request body is too large",
-                                      {"max_bytes": MAX_BODY_SIZE})
+                return error_response(
+                    413,
+                    "payload_too_large",
+                    "Request body is too large",
+                    {"max_bytes": MAX_BODY_SIZE},
+                )
             body = b""
             if length > 0:
                 body = self.rfile.read(length)

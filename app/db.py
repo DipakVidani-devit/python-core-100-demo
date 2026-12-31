@@ -12,6 +12,7 @@ Leaving the `with` block normally COMMITS the transaction. If an exception
 is raised inside the block it ROLLBACKS, and the connection goes back to the pool.
 That is why "bulk create" is all-or-nothing: all inserts live in one `with` block.
 """
+
 import time
 
 import psycopg

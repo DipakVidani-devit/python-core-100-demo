@@ -1,4 +1,5 @@
 """Category endpoints. Each handler: parse request -> call service -> build response."""
+
 from app.validators import category_validator
 from core.response import json_response
 from core.utils import build_list_body, parse_int, parse_pagination

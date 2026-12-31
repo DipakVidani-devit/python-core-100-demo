@@ -4,6 +4,7 @@ PostgresTestCase is the base class for every test that needs the database.
 WARNING: its setUp runs db/schema.sql which DROPS the tables. Use a test database
 (TEST_DATABASE_URL), not one holding data you care about.
 """
+
 import json
 import os
 import threading
@@ -57,7 +58,11 @@ class ApiClient:
             request.add_header("Content-Type", "application/json")
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
-                status, headers, text = response.status, response.headers, response.read()
+                status, headers, text = (
+                    response.status,
+                    response.headers,
+                    response.read(),
+                )
         except urllib.error.HTTPError as error:
             status, headers, text = error.code, error.headers, error.read()
         parsed = json.loads(text) if text else None
@@ -107,12 +112,15 @@ class PostgresTestCase(unittest.TestCase):
             # Fail loudly: a silently skipped DB test would hide real problems.
             raise RuntimeError(
                 "PostgreSQL not reachable. Set TEST_DATABASE_URL (or DATABASE_URL) in .env "
-                "to a test database that may be wiped. Reason: " + reason)
+                "to a test database that may be wiped. Reason: " + reason
+            )
 
     def setUp(self):
         self.database_url = DATABASE_URL
         init_database(DATABASE_URL, seed=False)  # fresh empty tables for every test
-        self.settings = Settings(database_url=DATABASE_URL, pool_min=1, pool_max=self.pool_max)
+        self.settings = Settings(
+            database_url=DATABASE_URL, pool_min=1, pool_max=self.pool_max
+        )
         app, self.cleanup = create_app(self.settings)
         self.running = RunningServer(app)
         self.client = self.running.client

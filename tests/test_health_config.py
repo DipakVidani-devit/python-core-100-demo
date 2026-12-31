@@ -1,4 +1,5 @@
 """Unit tests that need no database: health 503, settings and bad DATABASE_URL handling."""
+
 import json
 import os
 import unittest
@@ -19,8 +20,10 @@ class HealthTests(unittest.TestCase):
     def test_health_ok(self):
         response = self.call_health(lambda: 1.5)
         self.assertEqual(response.status, 200)
-        self.assertEqual(json.loads(response.body),
-                         {"status": "ok", "database": {"ok": True, "latency_ms": 1.5}})
+        self.assertEqual(
+            json.loads(response.body),
+            {"status": "ok", "database": {"ok": True, "latency_ms": 1.5}},
+        )
 
     def test_health_is_503_when_database_check_fails(self):
         def broken_check():
@@ -29,8 +32,9 @@ class HealthTests(unittest.TestCase):
         with self.assertLogs("app.health", level="ERROR"):
             response = self.call_health(broken_check)
         self.assertEqual(response.status, 503)
-        self.assertEqual(json.loads(response.body),
-                         {"status": "error", "database": {"ok": False}})
+        self.assertEqual(
+            json.loads(response.body), {"status": "error", "database": {"ok": False}}
+        )
 
 
 class ConfigTests(unittest.TestCase):
@@ -42,7 +46,11 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("DATABASE_URL", str(context.exception))
 
     def test_settings_read_from_environment(self):
-        values = {"DATABASE_URL": "postgresql://u:p@localhost:5432/x", "PORT": "9123", "POOL_MAX": "7"}
+        values = {
+            "DATABASE_URL": "postgresql://u:p@localhost:5432/x",
+            "PORT": "9123",
+            "POOL_MAX": "7",
+        }
         with mock.patch.dict(os.environ, values):
             settings = load_settings()
         self.assertEqual(settings.database_url, values["DATABASE_URL"])
@@ -72,7 +80,9 @@ class BadDatabaseUrlTests(unittest.TestCase):
         self.assert_clear_error("postgresql://user:pass@localhost:1/db")
 
     def test_password_is_not_in_the_message(self):
-        message = self.assert_clear_error("postgresql://user:SecretPass123@localhost:1/db")
+        message = self.assert_clear_error(
+            "postgresql://user:SecretPass123@localhost:1/db"
+        )
         self.assertNotIn("SecretPass123", message)
 
 

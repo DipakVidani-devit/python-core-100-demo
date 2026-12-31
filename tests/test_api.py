@@ -1,4 +1,5 @@
 """HTTP behaviour tests (CRUD, validation, errors, bulk, filters) against real PostgreSQL."""
+
 import unittest
 
 from tests.helpers import PostgresTestCase
@@ -14,8 +15,9 @@ class ApiTests(PostgresTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["name"], "Books")
 
-        status, _, body = self.client.put("/categories/%d" % category_id,
-                                          {"name": "Novels", "description": "Fiction"})
+        status, _, body = self.client.put(
+            "/categories/%d" % category_id, {"name": "Novels", "description": "Fiction"}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body["name"], "Novels")
         self.assertEqual(body["description"], "Fiction")
@@ -59,8 +61,9 @@ class ApiTests(PostgresTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["stock"], 5)
 
-        status, _, body = self.client.put("/products/%d" % product_id,
-                                          {"name": "Pencil", "price": 2})
+        status, _, body = self.client.put(
+            "/products/%d" % product_id, {"name": "Pencil", "price": 2}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(body["name"], "Pencil")
         self.assertEqual(body["stock"], 0)  # PUT resets omitted fields to defaults
@@ -86,7 +89,9 @@ class ApiTests(PostgresTestCase):
         self.assertIn("stock", details)
 
     def test_product_unknown_category_422(self):
-        status, _, body = self.client.post("/products", {"name": "X", "price": 1, "category_id": 999})
+        status, _, body = self.client.post(
+            "/products", {"name": "X", "price": 1, "category_id": 999}
+        )
         self.assertEqual(status, 422)
         self.assertIn("category_id", body["error"]["details"])
 
@@ -99,9 +104,16 @@ class ApiTests(PostgresTestCase):
         books = self.make_category("Books")
         toys = self.make_category("Toys")
         self.make_product(name="Alpha", price="5.00", stock=0, category_id=books["id"])
-        self.make_product(name="Bravo", price="15.00", stock=3, category_id=books["id"],
-                          description="a red thing")
-        self.make_product(name="Charlie", price="25.00", stock=7, category_id=toys["id"])
+        self.make_product(
+            name="Bravo",
+            price="15.00",
+            stock=3,
+            category_id=books["id"],
+            description="a red thing",
+        )
+        self.make_product(
+            name="Charlie", price="25.00", stock=7, category_id=toys["id"]
+        )
         self.make_product(name="Delta", price="35.00", stock=1)
 
         def names(query):
@@ -112,20 +124,35 @@ class ApiTests(PostgresTestCase):
                 result.append(item["name"])
             return result, body["pagination"]
 
-        self.assertEqual(names("category_id=%d&sort=name" % books["id"])[0], ["Alpha", "Bravo"])
-        self.assertEqual(names("min_price=10&max_price=30&sort=name")[0], ["Bravo", "Charlie"])
+        self.assertEqual(
+            names("category_id=%d&sort=name" % books["id"])[0], ["Alpha", "Bravo"]
+        )
+        self.assertEqual(
+            names("min_price=10&max_price=30&sort=name")[0], ["Bravo", "Charlie"]
+        )
         self.assertEqual(names("in_stock=false")[0], ["Alpha"])
-        self.assertEqual(names("in_stock=true&sort=name")[0], ["Bravo", "Charlie", "Delta"])
+        self.assertEqual(
+            names("in_stock=true&sort=name")[0], ["Bravo", "Charlie", "Delta"]
+        )
         self.assertEqual(names("search=RED")[0], ["Bravo"])
-        self.assertEqual(names("sort=price&order=desc")[0], ["Delta", "Charlie", "Bravo", "Alpha"])
+        self.assertEqual(
+            names("sort=price&order=desc")[0], ["Delta", "Charlie", "Bravo", "Alpha"]
+        )
 
         page_names, meta = names("sort=name&per_page=3&page=2")
         self.assertEqual(page_names, ["Delta"])
         self.assertEqual(meta, {"page": 2, "per_page": 3, "total": 4, "total_pages": 2})
 
     def test_invalid_query_params(self):
-        for query in ("page=abc", "sort=bogus", "order=up", "min_price=x",
-                      "per_page=1000", "in_stock=maybe", "category_id=abc"):
+        for query in (
+            "page=abc",
+            "sort=bogus",
+            "order=up",
+            "min_price=x",
+            "per_page=1000",
+            "in_stock=maybe",
+            "category_id=abc",
+        ):
             status, _, body = self.client.get("/products?" + query)
             self.assertIn(status, (400, 422), query)
             self.assertEqual(body["error"]["code"], "validation_error")
@@ -140,12 +167,19 @@ class ApiTests(PostgresTestCase):
         self.assertEqual(body["pagination"]["total"], 2)
 
     def test_bulk_is_all_or_nothing(self):
-        items = [{"name": "A", "price": 1}, {"name": "B", "price": 2}, {"name": "C", "price": -5}]
+        items = [
+            {"name": "A", "price": 1},
+            {"name": "B", "price": 2},
+            {"name": "C", "price": -5},
+        ]
         status, _, body = self.client.post("/products/bulk", items)
         self.assertEqual(status, 422)
         self.assertIn("items[2]", body["error"]["details"])
         # a valid-looking item with an unknown category also fails everything
-        items = [{"name": "A", "price": 1}, {"name": "B", "price": 2, "category_id": 999}]
+        items = [
+            {"name": "A", "price": 1},
+            {"name": "B", "price": 2, "category_id": 999},
+        ]
         status, _, _ = self.client.post("/products/bulk", items)
         self.assertEqual(status, 422)
         status, _, body = self.client.get("/products")
@@ -170,7 +204,9 @@ class ApiTests(PostgresTestCase):
         self.assertIn("POST", allow)
 
     def test_invalid_json_400(self):
-        status, _, body = self.client.request("POST", "/products", raw_body=b"{not json")
+        status, _, body = self.client.request(
+            "POST", "/products", raw_body=b"{not json"
+        )
         self.assertEqual(status, 400)
         self.assertEqual(body["error"]["code"], "bad_request")
 

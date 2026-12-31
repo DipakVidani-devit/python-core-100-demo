@@ -7,6 +7,7 @@ Shows three things from the live demo:
 2. App.handle() turning a Request into a Response (no network needed).
 3. A handler bug becoming a clean 500 JSON error (the traceback is logged, not sent).
 """
+
 import os
 import sys
 
